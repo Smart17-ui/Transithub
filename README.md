@@ -1,6 +1,41 @@
 # TransitHub
 
-TransitHub is a multi-company transport management platform for Zambia. Transport companies are onboarded by the platform operator and then run their operations on it: employees, routes and timetables, vehicles and maintenance, trips, ticket sales (at offices and on an online marketplace), luggage, parcels, finance, customer service and reporting. Each company's data is strictly isolated from every other company's.
+**Bus travel in Zambia, made simple.** TransitHub is one platform where Zambian bus companies run their business (routes, buses, trips, tickets, parcels and money) and where travellers will find and book a seat with any of them.
+
+## The problem
+
+Intercity bus travel in Zambia runs largely on paper and cash. Each company keeps its own ledgers, tickets are handwritten at the station, seats get double-sold, and travellers have no single place to see who runs which route. Companies that want to go digital face the cost of building their own system.
+
+Before travellers can trust a platform with their money, the companies on it must be real and licensed. So TransitHub starts where trust starts: **getting bus companies onto the platform, properly checked.**
+
+## What works today (Release 1)
+
+| Step | What happens |
+|---|---|
+| 1. A bus company signs up | The owner creates an account and confirms their email. |
+| 2. It applies online | Company details, directors and owners, the PACRA Certificate of Incorporation and the RTSA Road Service Licence. Each director signs the declaration on screen. Progress is saved; the applicant can stop and come back. |
+| 3. Or our field team captures it | Registration officers can capture applications on a tablet **with no signal**. Data syncs when they're back online, and clashes are held for a supervisor instead of overwriting anything. |
+| 4. Checks | A Compliance Officer takes the application, checks the company against PACRA and RTSA, reviews each document, and can ask the applicant for more information, which the applicant answers in their account. Possible duplicate companies are flagged automatically. |
+| 5. Decision | Approval is blocked until every check is done. On approval the company gets its permanent code (for example `TH-ZM-000007`) and the applicant becomes its Company Administrator, protected by an authenticator app. A decline gives reasons and the appeal deadline. |
+| 6. Everyone is kept informed | Emails at each step, and a full history of who did what and when. |
+
+Also built: staff management, records search, a document viewer, a contact form that lands in a staff inbox, and automatic clean-up of unused accounts (data protection).
+
+**Coming next:** the ticket office (Release 2): routes, timetables, buses, and selling seats at the station for cash or mobile money (MTN MoMo, Airtel Money) with an SMS ticket. Then online booking for travellers (Release 3). Parcels, luggage, finance and reporting follow.
+
+## Why it's built this way
+
+- **Every company's data is walled off from every other's**, checked twice: by the application and by the database itself (PostgreSQL row-level security), so a coding mistake can't leak one company's data to another.
+- **Personal data stays in Zambia** (Data Protection Act 2021): self-hosted sign-in (Keycloak) and Zambian hosting planned with Infratel, with no foreign cloud for personal data.
+- **Works with weak connectivity:** offline capture with safe sync, retries that can never double-apply, and edits that can't silently overwrite each other.
+- **Checks and balances:** the person who captures an application can't also approve it; every change is recorded in a history that can't be edited.
+- **Tested:** 246 automated tests, including the full Release 1 story from sign-up to approved company, plus architecture rules that fail the build if modules reach into each other's internals.
+
+## Try it
+
+The full local setup is [below](#local-setup-windows). In short: PostgreSQL 18, Java 25, Node 20+ and Keycloak 26 (no Docker needed). Then start the backend (`cd backend; .\mvnw spring-boot:run`) and the frontend (`cd frontend; npm.cmd install; npm.cmd run dev`) and open http://localhost:5173.
+
+---
 
 This is a **monorepo** that holds the backend, the frontend and the shared documentation:
 
