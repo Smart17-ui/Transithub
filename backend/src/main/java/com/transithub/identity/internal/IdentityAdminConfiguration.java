@@ -26,14 +26,16 @@ class IdentityAdminConfiguration {
             @Value("${transithub.identity.admin.client-id:transithub-admin-api}") String clientId,
             @Value("${transithub.identity.admin.client-secret:}") String clientSecret,
             @Value("${transithub.identity.admin.app-client-id:transithub-backoffice}") String appClientId,
-            @Value("${transithub.identity.admin.app-url:http://localhost:5173/}") String appUrl) {
+            @Value("${transithub.identity.admin.app-url:http://localhost:5173/}") String appUrl,
+            @Value("${transithub.identity.require-authenticator:true}") boolean requireAuthenticator) {
 
         int split = oidc.issuer().indexOf("/realms/");
         if (clientSecret.isBlank() || split < 0) {
             return new NotConnected();
         }
         return new KeycloakIdentityProviderAdmin(oidc.issuer().substring(0, split),
-                oidc.issuer().substring(split + "/realms/".length()), clientId, clientSecret, appClientId, appUrl);
+                oidc.issuer().substring(split + "/realms/".length()), clientId, clientSecret, appClientId, appUrl,
+                requireAuthenticator);
     }
 
     /** No service account configured: every call explains what is missing. */

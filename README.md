@@ -53,6 +53,26 @@ The backend publishes its API contract as OpenAPI (`/v3/api-docs`), and the fron
 
 ---
 
+## Demo data
+
+With the local stack running (Keycloak, Mailpit, the backend on 8081 with `OIDC_CLIENT_IDS=transithub-backoffice,transithub-dev-cli`, the frontend on 5173), one command builds a ready-to-show bus company:
+
+```powershell
+python scripts\demo\seed_demo.py
+```
+
+It creates **Mosi Express Coaches** through the real API (application, checks, approval), six staff, three routes (Lusaka to Livingstone, Chipata and Kitwe), five buses, four ticket offices, fares, a refund policy and a daily timetable; writes **14 days of sales history** (about 2,700 tickets, refunds and checked cash-ups); and makes today busy (sales, a refund waiting for approval, a cash-up to check, a cancelled trip with passengers to sort out). Running it again does nothing. Development only.
+
+| Sign in as | Role | Shows |
+|---|---|---|
+| `chileshe@mosiexpress.example` | Company Administrator | Overview, reports, staff |
+| `peter@mosiexpress.example` | Operations Manager | Routes, timetable, fares |
+| `joseph@mosiexpress.example`, `natasha@mosiexpress.example` | Ticket Agents | Counter |
+| `grace@mosiexpress.example` | Ticket Supervisor | Refunds and cash-ups |
+| `moses@mosiexpress.example` | Conductor | Boarding |
+
+All demo accounts use the password `Mosi-Demo-2026!` (override with `DEMO_PASSWORD`).
+
 ## Documentation map
 
 | Where | What |

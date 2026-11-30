@@ -75,6 +75,21 @@ final class NotificationMessages {
                                 + "\n\nThe link works once and expires on " + day(text(p, "expiresAt")) + "." + signOff,
                         "TransitHub: set up " + text(p, "companyName") + ". Open " + link);
             }
+            case "ticket.issued" -> new Message(
+                    "Your ticket " + reference,
+                    hello + text(p, "company") + ": " + text(p, "from") + " to " + text(p, "to") + ", "
+                            + dayTime(text(p, "departsAt")) + ", seat " + text(p, "seat") + ", K" + text(p, "price")
+                            + ".\nTicket " + reference + ". Show this message or your printed ticket when you board." + signOff,
+                    text(p, "company") + " ticket " + reference + ": " + text(p, "from") + "-" + text(p, "to") + " "
+                            + dayTime(text(p, "departsAt")) + " seat " + text(p, "seat") + " K" + text(p, "price")
+                            + ". Show this when boarding.");
+            case "ticket.trip-cancelled" -> new Message(
+                    "Your trip is cancelled (ticket " + reference + ")",
+                    hello + "We're sorry: the trip on ticket " + reference + " is cancelled (" + text(p, "reason")
+                            + ").\nAt any of our ticket offices you can move to another trip free of charge or get your money back in full."
+                            + signOff,
+                    "Sorry, the trip on ticket " + reference + " is cancelled (" + text(p, "reason")
+                            + "). Move to another trip free or get a full refund at our ticket office.");
             case "account.unused-warning" -> new Message(
                     "Your TransitHub account will be closed on " + day(text(p, "closesOn")),
                     hello + "You created a TransitHub account but have not started an application for a bus company.\n\n"
@@ -101,6 +116,15 @@ final class NotificationMessages {
         }
         try {
             return value.length() == 10 ? LocalDate.parse(value).format(DAY) : Instant.parse(value).atZone(ZAMBIA).format(DAY);
+        } catch (RuntimeException e) {
+            return value;
+        }
+    }
+
+    /** An instant as "Sat 29 Nov, 06:00" in Zambia time. */
+    private static String dayTime(String value) {
+        try {
+            return Instant.parse(value).atZone(ZAMBIA).format(DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale.ENGLISH));
         } catch (RuntimeException e) {
             return value;
         }

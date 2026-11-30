@@ -30,6 +30,8 @@ class KeycloakIdentityProviderAdmin implements IdentityProviderAdmin {
 
     /** What staff must do with their set-up link (ADR-0017: staff sign in with an authenticator). */
     static final List<String> SETUP_ACTIONS = List.of("VERIFY_EMAIL", "UPDATE_PASSWORD", "CONFIGURE_TOTP");
+    /** Local development only (transithub.identity.require-authenticator=false): no authenticator step. */
+    static final List<String> SETUP_ACTIONS_WITHOUT_AUTHENTICATOR = List.of("VERIFY_EMAIL", "UPDATE_PASSWORD");
 
     private final RestClient http = RestClient.create();
     private final String serverUrl;
@@ -38,15 +40,25 @@ class KeycloakIdentityProviderAdmin implements IdentityProviderAdmin {
     private final String clientSecret;
     private final String appClientId;
     private final String appUrl;
+    private final boolean authenticatorRequired;
 
     KeycloakIdentityProviderAdmin(String serverUrl, String realm, String clientId, String clientSecret,
-                                  String appClientId, String appUrl) {
+                                  String appClientId, String appUrl, boolean authenticatorRequired) {
         this.serverUrl = serverUrl;
         this.realm = realm;
         this.clientId = clientId;
         this.clientSecret = clientSecret;
         this.appClientId = appClientId;
         this.appUrl = appUrl;
+        this.authenticatorRequired = authenticatorRequired;
+        if (!authenticatorRequired) {
+            log.warn("Staff authenticator (two-step sign-in) is NOT required: development only. "
+                    + "Set TRANSITHUB_REQUIRE_AUTHENTICATOR=true everywhere else.");
+        }
+    }
+
+    private List<String> setupActions() {
+        return authenticatorRequired ? SETUP_ACTIONS : SETUP_ACTIONS_WITHOUT_AUTHENTICATOR;
     }
 
     @Override
@@ -69,7 +81,7 @@ class KeycloakIdentityProviderAdmin implements IdentityProviderAdmin {
                 .headers(h -> h.setBearerAuth(token()))
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("username", email, "email", email, "firstName", firstName, "lastName", lastName,
-                        "enabled", true, "emailVerified", false, "requiredActions", SETUP_ACTIONS))
+                        "enabled", true, "emailVerified", false, "requiredActions", setupActions()))
                 .retrieve()
                 .toBodilessEntity());
         URI location = created.getHeaders().getLocation();
@@ -97,7 +109,7 @@ class KeycloakIdentityProviderAdmin implements IdentityProviderAdmin {
                         .build().toUri())
                 .headers(h -> h.setBearerAuth(token()))
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(SETUP_ACTIONS)
+                .body(setupActions())
                 .retrieve()
                 .toBodilessEntity());
     }
@@ -112,6 +124,9 @@ class KeycloakIdentityProviderAdmin implements IdentityProviderAdmin {
     @Override
     @SuppressWarnings("unchecked")
     public void requireAuthenticator(String subject) {
+        if (!authenticatorRequired) {
+            return; // development only: see the constructor
+        }
         if (credentials(subject).stream().anyMatch(c -> "otp".equals(c.get("type")))) {
             return; // already has one
         }

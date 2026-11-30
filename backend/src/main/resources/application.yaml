@@ -62,6 +62,9 @@ transithub:
       # Where the set-up email sends people once they are done.
       app-client-id: ${TRANSITHUB_IDP_APP_CLIENT_ID:transithub-backoffice}
       app-url: ${TRANSITHUB_APP_URL:http://localhost:5173/}
+    # Staff and company users sign in with an authenticator app (ADR-0017, SS-6).
+    # Only local development may turn this off (application-dev.yaml).
+    require-authenticator: ${TRANSITHUB_REQUIRE_AUTHENTICATOR:true}
 
   notifications:
     # Sends the outbox every 15 seconds (backlog #13). Email over SMTP (spring.mail below);
@@ -75,6 +78,10 @@ transithub:
     # SS-16 (#18): daily at 02:30 Zambia time, warn unused applicant accounts at 75 days
     # and close them at 90 days (at least 14 days after the warning).
     cleanup-enabled: ${TRANSITHUB_ACCOUNT_CLEANUP_ENABLED:true}
+
+  trips:
+    # Release 2 (AC-R2-TRP-01): keep every company's trips 30 days ahead, nightly at 01:15 Zambia time.
+    generation-enabled: ${TRANSITHUB_TRIP_GENERATION_ENABLED:true}
 
   storage:
     # Encrypted file storage for evidence and signatures (R-17, ADR-0017).

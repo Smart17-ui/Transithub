@@ -5,6 +5,7 @@ import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { api } from '../api/client'
 import { ApplicantHome } from './ApplicantHome'
+import { OverviewPage } from './OverviewPage'
 import type { RegistrationListItem, RegistrationStatus } from '../api/types'
 import { ApiError, StatusBadge, formatDateTime, roleIntro, useMe } from '../components/common'
 
@@ -64,7 +65,8 @@ export function QueuePage({ token }: { token: string }) {
     if (can('enquiry.manage')) return <Navigate to="/enquiries" replace />
     // No roles at all: someone who signed up to bring their bus company to TransitHub.
     if (me.emailNotConfirmed || me.roles.length === 0) return <ApplicantHome token={token} name={me.displayName} emailNotConfirmed={!!me.emailNotConfirmed} />
-    return <CompanyHome token={token} name={me.displayName} companyId={me.companyIds[0]} />
+    return can('network.view') ? <OverviewPage token={token} name={me.displayName} />
+      : <CompanyHome token={token} name={me.displayName} companyId={me.companyIds[0]} />
   }
 
   const totalPages = list.data ? Math.max(1, Math.ceil(list.data.total / PAGE_SIZE)) : 1
@@ -191,8 +193,9 @@ function CompanyHome({ token, name, companyId }: { token: string; name: string |
           You are the Company Administrator. The tools to run your company appear here as they launch.
         </Text>
         <ul className="soon-list">
-          <li><Badge variant="outline" color="orange" mr={6}>Coming soon</Badge>Add your office staff and give each person their role</li>
-          <li><Badge variant="outline" color="orange" mr={6}>Coming soon</Badge>Your buses, routes and trips</li>
+          <li><Link to="/company/staff">Add your office staff and give each person their role</Link></li>
+          <li><Link to="/network">Your stops, routes, buses and ticket offices</Link></li>
+          <li><Link to="/trips">Your timetable and trips</Link></li>
           <li><Badge variant="outline" color="orange" mr={6}>Coming soon</Badge>Sell tickets online and at your counters</li>
         </ul>
       </Paper>

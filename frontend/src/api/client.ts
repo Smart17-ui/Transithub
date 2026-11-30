@@ -1,4 +1,5 @@
 import type {
+  CompanyStaffMember, Overview, ActivityFeed, SalesReport, Refund, ShiftReview, Fare, RefundPolicy, SalesShift, SeatMap, Ticket, SaleInput, Timetable, TripSummary, NetworkStop, NetworkRoute, BusType, Bus, TicketOffice,
   DraftSnapshot, QuarantinedItem, SyncConflict, StaffUser, Application, ApplicationSummary, AssessmentOutcome, AuditPage, Company, CompanyDetails, Declaration, DecisionSummary, DuplicateFlag, Enquiry, EnquiryPage, EvidenceType, Me, NewEnquiry,
   Registration, RegistrationList, RegistrationStatus, RegistryResult, RegistrySource, RepresentativeInput, StaffMember,
   VerificationSummary,
@@ -20,6 +21,16 @@ export class ApiProblem extends Error {
   }
 }
 
+/**
+ * Called when the server says the sign-in is no longer valid (401): the session ended
+ * (30 minutes idle, 10 hours at most). The app then signs the person out and sends them
+ * to the sign-in page, instead of leaving them on a page that can no longer load anything.
+ */
+let sessionEndedHandler: (() => void) | null = null
+export function onSessionEnded(handler: () => void) {
+  sessionEndedHandler = handler
+}
+
 async function send(path: string, token: string, init: RequestInit = {}): Promise<Response> {
   const isForm = init.body instanceof FormData
   const response = await fetch(`${baseUrl}${path}`, {
@@ -31,6 +42,7 @@ async function send(path: string, token: string, init: RequestInit = {}): Promis
       ...init.headers,
     },
   })
+  if (response.status === 401 && sessionEndedHandler) sessionEndedHandler()
   if (!response.ok) {
     const body = await response.json().catch(() => null) as
       | { title?: string; detail?: string; code?: string; missing?: string[] }
@@ -253,6 +265,105 @@ export const api = {
     send(`/api/v1/staff/users/${encodeURIComponent(userId)}/${enabled ? 'enable' : 'disable'}`, token, { method: 'POST', body: JSON.stringify({ reason }) }).then(() => undefined),
   resendStaffSetup: (token: string, userId: string) =>
     send(`/api/v1/staff/users/${encodeURIComponent(userId)}/setup-email`, token, { method: 'POST' }).then(() => undefined),
+
+  // A company's network and fleet (Release 2 §5.2)
+  stops: (token: string) => request<NetworkStop[]>('/api/v1/network/stops', token),
+  createStop: (token: string, body: { name: string; town: string }) => post<NetworkStop>('/api/v1/network/stops', token, body),
+  updateStop: (token: string, id: string, body: { version: number; name: string; town: string; active: boolean }) =>
+    request<NetworkStop>(`/api/v1/network/stops/${encodeURIComponent(id)}`, token, { method: 'PUT', body: JSON.stringify(body) }),
+  routes: (token: string) => request<NetworkRoute[]>('/api/v1/network/routes', token),
+  createRoute: (token: string, body: { name: string; stops: { stopId: string; minutesFromStart: number }[] }) =>
+    post<NetworkRoute>('/api/v1/network/routes', token, body),
+  setRouteActive: (token: string, id: string, body: { version: number; active: boolean }) =>
+    request<NetworkRoute>(`/api/v1/network/routes/${encodeURIComponent(id)}/active`, token, { method: 'PUT', body: JSON.stringify(body) }),
+  busTypes: (token: string) => request<BusType[]>('/api/v1/network/bus-types', token),
+  createBusType: (token: string, body: { name: string; seatRows: number; seatColumns: string }) =>
+    post<BusType>('/api/v1/network/bus-types', token, body),
+  buses: (token: string) => request<Bus[]>('/api/v1/network/buses', token),
+  createBus: (token: string, body: { registrationNumber: string; busTypeId: string }) => post<Bus>('/api/v1/network/buses', token, body),
+  updateBus: (token: string, id: string, body: { version: number; busTypeId: string; active: boolean }) =>
+    request<Bus>(`/api/v1/network/buses/${encodeURIComponent(id)}`, token, { method: 'PUT', body: JSON.stringify(body) }),
+  offices: (token: string) => request<TicketOffice[]>('/api/v1/network/offices', token),
+  createOffice: (token: string, body: { name: string; stopId: string }) => post<TicketOffice>('/api/v1/network/offices', token, body),
+  updateOffice: (token: string, id: string, body: { version: number; name: string; stopId: string; active: boolean }) =>
+    request<TicketOffice>(`/api/v1/network/offices/${encodeURIComponent(id)}`, token, { method: 'PUT', body: JSON.stringify(body) }),
+
+  // Fares, refund policy and the counter (Release 2 §5.3, §5.5)
+  fares: (token: string, routeId: string) => request<Fare[]>(`/api/v1/ticketing/fares?routeId=${encodeURIComponent(routeId)}`, token),
+  setFares: (token: string, body: { routeId: string; validFrom: string; prices: { fromPosition: number; toPosition: number; adult: number; child: number | null }[] }) =>
+    post<Fare[]>('/api/v1/ticketing/fares', token, body),
+  refundPolicy: (token: string) => request<RefundPolicy>('/api/v1/ticketing/refund-policy', token),
+  setRefundPolicy: (token: string, body: RefundPolicy) =>
+    request<RefundPolicy>('/api/v1/ticketing/refund-policy', token, { method: 'PUT', body: JSON.stringify(body) }),
+  setPassengerIdRequired: (token: string, routeId: string, version: number, required: boolean) =>
+    request<NetworkRoute>(`/api/v1/network/routes/${encodeURIComponent(routeId)}/passenger-id`, token, { method: 'PUT', body: JSON.stringify({ version, required }) }),
+  currentShift: async (token: string) => {
+    const response = await send('/api/v1/ticketing/shifts/current', token)
+    return response.status === 204 ? null : (await response.json() as SalesShift)
+  },
+  openShift: (token: string, officeId: string) => post<SalesShift>('/api/v1/ticketing/shifts', token, { officeId }),
+  seatMap: (token: string, tripId: string, from: number, to: number) =>
+    request<SeatMap>(`/api/v1/ticketing/trips/${encodeURIComponent(tripId)}/seats?from=${from}&to=${to}`, token),
+  tripTickets: (token: string, tripId: string) => request<Ticket[]>(`/api/v1/ticketing/trips/${encodeURIComponent(tripId)}/tickets`, token),
+  sell: (token: string, sale: SaleInput, idempotencyKey: string) =>
+    request<Ticket>('/api/v1/ticketing/sales', token, { method: 'POST', body: JSON.stringify(sale), headers: { 'Idempotency-Key': idempotencyKey } }),
+  ticket: (token: string, id: string) => request<Ticket>(`/api/v1/ticketing/tickets/${encodeURIComponent(id)}`, token),
+  searchTickets: (token: string, f: { from: string; to: string; status?: string }) =>
+    request<Ticket[]>(`/api/v1/ticketing/tickets?${new URLSearchParams(Object.entries(f).filter(([, v]) => v) as [string, string][])}`, token),
+  ticketByReference: (token: string, reference: string) =>
+    request<Ticket>(`/api/v1/ticketing/tickets?reference=${encodeURIComponent(reference)}`, token),
+
+  overview: (token: string) => request<Overview>('/api/v1/ticketing/overview', token),
+  report: (token: string, from: string, to: string) => request<SalesReport>(`/api/v1/ticketing/reports?${new URLSearchParams({ from, to })}`, token),
+  activity: (token: string, limit = 40) => request<ActivityFeed>(`/api/v1/activity?limit=${limit}`, token),
+
+  // Refunds, boarding and cash-up (Release 2 §5.6-5.8)
+  refundQuote: (token: string, ticketId: string) => request<{ amount: number }>(`/api/v1/ticketing/tickets/${encodeURIComponent(ticketId)}/refund-quote`, token),
+  cancelTicket: (token: string, ticketId: string, version: number, reason: string) =>
+    post<{ ticket: Ticket; refund: Refund | null }>(`/api/v1/ticketing/tickets/${encodeURIComponent(ticketId)}/cancellation`, token, { version, reason }),
+  refunds: (token: string, status: string) => request<Refund[]>(`/api/v1/ticketing/refunds?status=${status}`, token),
+  decideRefund: (token: string, id: string, version: number, approve: boolean, note: string | null) =>
+    post<Refund>(`/api/v1/ticketing/refunds/${encodeURIComponent(id)}/decision`, token, { version, approve, note }),
+  payRefund: (token: string, id: string, version: number, method: string, reference: string | null) =>
+    post<Refund>(`/api/v1/ticketing/refunds/${encodeURIComponent(id)}/payment`, token, { version, method, reference }),
+  toResolve: (token: string) => request<Ticket[]>('/api/v1/ticketing/to-resolve', token),
+  moveTicket: (token: string, ticketId: string, version: number, tripId: string, seatNumber: number) =>
+    post<Ticket>(`/api/v1/ticketing/tickets/${encodeURIComponent(ticketId)}/move`, token, { version, tripId, seatNumber }),
+  board: (token: string, ticketId: string) => post<Ticket>(`/api/v1/ticketing/tickets/${encodeURIComponent(ticketId)}/boarding`, token, {}),
+  departTrip: (token: string, tripId: string) => post<TripSummary>(`/api/v1/trips/${encodeURIComponent(tripId)}/departure`, token, {}),
+  closeShift: (token: string, declaredCash: number) => post<ShiftReview>('/api/v1/ticketing/shifts/current/closing', token, { declaredCash }),
+  shifts: (token: string, status: string) => request<ShiftReview[]>(`/api/v1/ticketing/shifts?status=${status}`, token),
+  confirmShift: (token: string, id: string, version: number, differenceReason: string | null) =>
+    post<ShiftReview>(`/api/v1/ticketing/shifts/${encodeURIComponent(id)}/confirmation`, token, { version, differenceReason }),
+  backCapture: (token: string, sale: SaleInput, manualReceiptNumber: string, idempotencyKey: string) =>
+    request<Ticket>('/api/v1/ticketing/sales/back-capture', token, { method: 'POST', body: JSON.stringify({ sale, manualReceiptNumber }), headers: { 'Idempotency-Key': idempotencyKey } }),
+
+  // Timetable and trips (Release 2 §5.4)
+  timetables: (token: string) => request<Timetable[]>('/api/v1/timetables', token),
+  createTimetable: (token: string, body: { routeId: string; departureTime: string; days: string[]; busTypeId: string; validFrom: string }) =>
+    post<Timetable>('/api/v1/timetables', token, body),
+  endTimetable: (token: string, id: string, version: number) =>
+    post<{ timetable: Timetable; tripsCancelled: number; tripsKeptWithTickets: number }>(`/api/v1/timetables/${encodeURIComponent(id)}/end`, token, { version }),
+  trips: (token: string, from: string, to: string) =>
+    request<TripSummary[]>(`/api/v1/trips?${new URLSearchParams({ from, to })}`, token),
+  addExtraTrip: (token: string, body: { routeId: string; departure: string; busTypeId: string }) => post<TripSummary>('/api/v1/trips', token, body),
+  assignBus: (token: string, id: string, version: number, busId: string) =>
+    post<TripSummary>(`/api/v1/trips/${encodeURIComponent(id)}/bus`, token, { version, busId }),
+  cancelTrip: (token: string, id: string, version: number, reason: string) =>
+    post<TripSummary>(`/api/v1/trips/${encodeURIComponent(id)}/cancellation`, token, { version, reason }),
+
+  // A company's own staff (Release 2 §5.1): Company Administrators only
+  companyStaff: (token: string) => request<CompanyStaffMember[]>('/api/v1/company/staff', token),
+  addCompanyStaff: (token: string, body: { email: string; firstName: string; lastName: string; roles: string[] }) =>
+    post<{ userId: string; reusedExistingAccount: boolean }>('/api/v1/company/staff', token, body),
+  grantCompanyStaffRole: (token: string, userId: string, role: string) =>
+    send(`/api/v1/company/staff/${encodeURIComponent(userId)}/roles`, token, { method: 'POST', body: JSON.stringify({ role }) }).then(() => undefined),
+  revokeCompanyStaffRole: (token: string, userId: string, role: string, reason: string) =>
+    send(`/api/v1/company/staff/${encodeURIComponent(userId)}/roles/${role}/revocation`, token, { method: 'POST', body: JSON.stringify({ reason }) }).then(() => undefined),
+  removeCompanyStaff: (token: string, userId: string, reason: string) =>
+    send(`/api/v1/company/staff/${encodeURIComponent(userId)}/removal`, token, { method: 'POST', body: JSON.stringify({ reason }) }).then(() => undefined),
+  resendCompanyStaffSetup: (token: string, userId: string) =>
+    send(`/api/v1/company/staff/${encodeURIComponent(userId)}/setup-email`, token, { method: 'POST' }).then(() => undefined),
 
   // Staff
   me: (token: string) => request<Me>('/api/v1/me', token),

@@ -1,8 +1,6 @@
 package com.transithub.identity;
 
-import java.sql.Timestamp;
 import java.time.Clock;
-import java.util.Optional;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
@@ -68,30 +66,19 @@ public class UserProvisioning {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public UUID ensureUser(String subject, String displayName, @Nullable String email) {
-        Optional<UserRow> existing = jdbc.sql("SELECT id, status FROM user_account WHERE identity_subject = :subject")
-                .param("subject", subject)
-                .query((rs, n) -> new UserRow(rs.getObject("id", UUID.class), rs.getString("status")))
-                .optional();
-        if (existing.isPresent()) {
-            if (!"ACTIVE".equals(existing.get().status())) {
-                throw new AccountDisabledException();
-            }
-            return existing.get().id();
-        }
-
-        UUID id = UuidV7.generate();
-        Timestamp now = Timestamp.from(clock.instant());
-        jdbc.sql("""
-                INSERT INTO user_account (id, identity_subject, email, display_name, status, created_at, updated_at)
-                VALUES (:id, :subject, :email, :name, 'ACTIVE', :now, :now)
-                """)
-                .param("id", id)
+        // Through app_ensure_user (V20), so it also works in company scope, where row-level
+        // security hides accounts that are not (yet) the company's staff.
+        UserRow user = jdbc.sql("SELECT user_id, user_status FROM app_ensure_user(:id, :subject, :email, :name)")
+                .param("id", UuidV7.generate())
                 .param("subject", subject)
                 .param("email", email)
                 .param("name", displayName)
-                .param("now", now)
-                .update();
-        return id;
+                .query((rs, n) -> new UserRow(rs.getObject("user_id", UUID.class), rs.getString("user_status")))
+                .single();
+        if (!"ACTIVE".equals(user.status())) {
+            throw new AccountDisabledException();
+        }
+        return user.id();
     }
 
     /** Grants a company-scoped role, unless the user already holds it there. */

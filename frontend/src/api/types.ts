@@ -302,6 +302,97 @@ export type Enquiry = {
 export type EnquiryPage = { items: Enquiry[]; total: number; limit: number; offset: number }
 
 /** A TransitHub staff member as Platform Administrators manage them (backlog #4). */
+export type NetworkStop = { id: string; name: string; town: string; active: boolean; version: number }
+export type NetworkRoute = {
+  id: string; name: string; active: boolean; requiresPassengerId: boolean; version: number
+  stops: { position: number; stopId: string; stopName: string; town: string; minutesFromStart: number }[]
+}
+export type BusType = { id: string; name: string; seatRows: number; seatColumns: string; seatCount: number; active: boolean }
+export type Bus = { id: string; registrationNumber: string; busTypeId: string; busTypeName: string; seatCount: number; active: boolean; version: number }
+export type TicketOffice = { id: string; name: string; stopId: string; stopName: string; active: boolean; version: number }
+
+export type Timetable = {
+  id: string; routeId: string; routeName: string; departureTime: string; days: string[]; busTypeId: string
+  busTypeName: string; validFrom: string; validUntil: string | null; active: boolean; version: number
+}
+export type TripSummary = {
+  id: string; routeId: string; routeName: string; serviceDate: string; departureAt: string; status: 'SCHEDULED' | 'DEPARTED' | 'COMPLETED' | 'CANCELLED'
+  busTypeName: string; seatCount: number; busId: string | null; busRegistration: string | null; extra: boolean
+  cancelReason: string | null; version: number; ticketsSold: number
+}
+
+export type Fare = { fromPosition: number; toPosition: number; passengerType: 'ADULT' | 'CHILD'; amount: number; validFrom: string }
+export type RefundPolicy = { bands: { hoursBefore: number; percent: number }[]; version: number }
+export type SalesShift = {
+  id: string; officeId: string; officeName: string; status: 'OPEN' | 'CLOSING' | 'CLOSED'; openedAt: string; ticketsSold: number
+  cashIn: number; cashOut: number; mobileMoney: number; version: number
+}
+export type SeatMap = {
+  tripId: string; routeName: string; departureAt: string; status: string; seatRows: number; seatColumns: string; seatCount: number
+  taken: number[]; stops: { position: number; stopId: string; name: string; town: string; minutesFromStart: number }[]
+  adultFare: number | null; childFare: number | null; requiresPassengerId: boolean
+}
+export type Ticket = {
+  id: string; reference: string; status: 'ISSUED' | 'BOARDED' | 'NO_SHOW' | 'CANCELLED' | 'MOVED'; tripId: string; routeName: string
+  tripDepartureAt: string; fromStop: string; toStop: string; departsFromStopAt: string; seatNumber: number; passengerName: string
+  passengerPhone: string | null; passengerIdNumber: string | null; passengerType: 'ADULT' | 'CHILD'; price: number
+  paymentMethod: string; paymentReference: string | null; manualReceiptNumber: string | null; soldAt: string; soldBy: string
+  officeName: string | null; companyName: string; companyCode: string; busRegistration: string | null; cancelReason: string | null
+  version: number; soldById: string | null; officeId: string | null
+}
+export type SaleInput = {
+  tripId: string; fromPosition: number; toPosition: number; seatNumber: number; passengerName: string
+  passengerPhone: string | null; passengerIdNumber: string | null; passengerType: 'ADULT' | 'CHILD'
+  paymentMethod: 'CASH' | 'MTN_MOMO' | 'AIRTEL_MONEY'; paymentReference: string | null
+}
+
+export type Refund = {
+  id: string; ticketId: string; ticketReference: string; passengerName: string; passengerPhone: string | null
+  amount: number; ticketPrice: number; basis: 'POLICY' | 'TRIP_CANCELLED'; status: 'REQUESTED' | 'APPROVED' | 'REFUSED' | 'PAID'
+  requestedBy: string; requestedAt: string; decidedBy: string | null; decisionNote: string | null
+  paidMethod: string | null; paidReference: string | null; version: number
+}
+export type ShiftReview = {
+  id: string; agent: string; officeName: string; status: 'OPEN' | 'CLOSING' | 'CLOSED'; openedAt: string; declaredAt: string | null
+  ticketsSold: number; manualReceipts: number; cashSales: number; cashRefunds: number; expectedCash: number
+  declaredCash: number | null; difference: number | null
+  mobilePayments: { ticketReference: string; method: string; reference: string; amount: number }[]
+  differenceReason: string | null; confirmedBy: string | null; version: number
+}
+
+export type Overview = {
+  date: string; companyName: string; companyCode: string; tripsToday: number; tripsDeparted: number; tripsCancelled: number
+  seatsSoldToday: number; seatsToday: number; ticketsSoldToday: number; cashToday: number | null; mobileMoneyToday: number | null
+  refundsToApprove: number; refundsToPay: number; cashUpsToCheck: number; shiftsOpen: number; passengersToResolve: number
+  nextDepartures: { tripId: string; routeName: string; departureAt: string; busRegistration: string | null; sold: number; seats: number }[]
+  lastSevenDays: { date: string; tickets: number; takings: number | null }[]
+}
+
+export type ActivityFeed = {
+  events: { id: string; at: string; action: string; actor: string; entityType: string; entityId: string; reason: string | null; details: string | null }[]
+  messages: { id: string; createdAt: string; template: string; recipient: string; channel: 'SMS' | 'Email'; status: 'SENT' | 'QUEUED' | 'RETRYING'; sentAt: string | null; attempts: number; error: string | null }[]
+}
+export type SalesReport = {
+  from: string; to: string
+  totals: { tickets: number; takings: number; cash: number; mobileMoney: number; refundsPaid: number; net: number; averageFare: number | null
+    trips: number; seatsSold: number; seatsOffered: number; boarded: number; noShows: number; cancelledTickets: number; tripsCancelled: number }
+  byDay: { date: string; tickets: number; takings: number }[]
+  byRoute: { route: string; trips: number; tickets: number; takings: number; seatsSold: number; seatsOffered: number }[]
+  byOffice: { name: string; tickets: number; takings: number }[]
+  byAgent: { agent: string; shifts: number; tickets: number; takings: number; cashDifference: number }[]
+  byPayment: { name: string; tickets: number; takings: number }[]
+  topJourneys: { from: string; to: string; tickets: number; takings: number }[]
+}
+
+export type CompanyStaffMember = {
+  id: string
+  displayName: string
+  email: string | null
+  status: string
+  roles: string[]
+  since: string | null
+}
+
 export type StaffUser = {
   id: string
   displayName: string

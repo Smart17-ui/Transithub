@@ -38,5 +38,8 @@ jobs:
 
       - run: npm ci
 
+      # Unit tests (Vitest): seat maps, money, Zambia time.
+      - run: npm test
+
       # Type-checks (tsc -b) and produces the production bundle.
       - run: npm run build

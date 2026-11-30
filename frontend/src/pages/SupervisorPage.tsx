@@ -1,0 +1,135 @@
+import { useState } from 'react'
+import { Alert, Badge, Button, Group, Paper, Stack, Table, Text, Textarea } from '@mantine/core'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { PageHeader } from '../components/PageHeader'
+import { IconShieldCheck } from '@tabler/icons-react'
+import { api } from '../api/client'
+import type { ShiftReview } from '../api/types'
+import { ApiError, useMe } from '../components/common'
+import { kwacha, timeOf } from './CounterPage'
+
+/**
+ * The Ticket Supervisor's desk (Release 2 §5.6, §5.8): approve or refuse refunds, and
+ * check each agent's cash at the end of the shift. Never your own.
+ */
+export function SupervisorPage({ token }: { token: string }) {
+  const { can, me } = useMe(token)
+  if (!can('refund.approve') && !can('shift.confirm')) return <Alert color="red">This page is for ticket supervisors.</Alert>
+  return (
+    <Stack gap="lg">
+      <PageHeader icon={IconShieldCheck} section="Ticket office" title="Refunds and cash-ups"
+        description="Approve refunds your agents ask for, and check each agent’s cash when they close their shift. Never your own." />
+      {can('refund.approve') && <Refunds token={token} myName={me?.displayName ?? null} />}
+      {can('shift.confirm') && <CashUps token={token} />}
+    </Stack>
+  )
+}
+
+function Refunds({ token, myName }: { token: string; myName: string | null }) {
+  const qc = useQueryClient()
+  const refunds = useQuery({ queryKey: ['refunds', 'REQUESTED'], queryFn: () => api.refunds(token, 'REQUESTED') })
+  const [notes, setNotes] = useState<Record<string, string>>({})
+  const decide = useMutation({
+    mutationFn: ({ id, version, approve }: { id: string; version: number; approve: boolean }) => api.decideRefund(token, id, version, approve, notes[id] ?? null),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['refunds'] }),
+  })
+  return (
+    <Paper className="panel" radius="lg" p="lg">
+      <Text fw={700} mb="sm">Refunds waiting for approval</Text>
+      {decide.error && <ApiError error={decide.error} />}
+      <Stack gap="sm">
+        {(refunds.data ?? []).map((r) => (
+          <Paper key={r.id} withBorder radius="md" p="sm">
+            <Group justify="space-between" wrap="wrap">
+              <div>
+                <Text fw={700}>{kwacha(r.amount)} to {r.passengerName}</Text>
+                <Text size="xs" c="dimmed">Ticket {r.ticketReference} (paid {kwacha(r.ticketPrice)}) · asked by {r.requestedBy} at {timeOf(r.requestedAt)}</Text>
+                {r.basis === 'TRIP_CANCELLED' && <Badge mt={4} size="xs" variant="light" color="orange">We cancelled the trip: full refund</Badge>}
+              </div>
+              {r.requestedBy === myName ? <Text size="xs" c="dimmed">Your own request: another supervisor approves it.</Text> : (
+                <Group gap="xs">
+                  <Textarea size="xs" placeholder="Note (needed to refuse)" autosize minRows={1} w={220} value={notes[r.id] ?? ''}
+                    onChange={(e) => setNotes({ ...notes, [r.id]: e.currentTarget.value })} />
+                  <Button size="xs" variant="default" radius="xl" onClick={() => decide.mutate({ id: r.id, version: r.version, approve: false })}>Refuse</Button>
+                  <Button size="xs" color="teal" radius="xl" onClick={() => decide.mutate({ id: r.id, version: r.version, approve: true })}>Approve</Button>
+                </Group>
+              )}
+            </Group>
+          </Paper>
+        ))}
+        {refunds.data?.length === 0 && <Text size="sm" c="dimmed">No refunds waiting.</Text>}
+      </Stack>
+    </Paper>
+  )
+}
+
+function CashUps({ token }: { token: string }) {
+  const qc = useQueryClient()
+  const shifts = useQuery({ queryKey: ['shifts', 'CLOSING'], queryFn: () => api.shifts(token, 'CLOSING') })
+  const recent = useQuery({ queryKey: ['shifts', 'CLOSED'], queryFn: () => api.shifts(token, 'CLOSED') })
+  return (
+    <Paper className="panel" radius="lg" p="lg">
+      <Text fw={700} mb="sm">Cash-ups to check</Text>
+      <Stack gap="sm">
+        {(shifts.data ?? []).map((s) => <CashUp key={s.id} token={token} shift={s} onDone={() => qc.invalidateQueries({ queryKey: ['shifts'] })} />)}
+        {shifts.data?.length === 0 && <Text size="sm" c="dimmed">No closed shifts waiting.</Text>}
+      </Stack>
+      {(recent.data ?? []).length > 0 && (
+        <>
+          <Text fw={700} mt="lg" mb="xs" size="sm">Recently confirmed</Text>
+          <Table verticalSpacing={4}>
+            <Table.Tbody>
+              {recent.data!.slice(0, 10).map((s) => (
+                <Table.Tr key={s.id}>
+                  <Table.Td>{s.agent}</Table.Td><Table.Td>{s.officeName}</Table.Td><Table.Td>{kwacha(s.expectedCash)}</Table.Td>
+                  <Table.Td>{s.difference && s.difference !== 0 ? <Badge color="orange" variant="light">{kwacha(s.difference)}</Badge> : <Badge color="green" variant="light">Exact</Badge>}</Table.Td>
+                  <Table.Td><Text size="xs" c="dimmed">checked by {s.confirmedBy}</Text></Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+        </>
+      )}
+    </Paper>
+  )
+}
+
+function CashUp({ token, shift, onDone }: { token: string; shift: ShiftReview; onDone: () => void }) {
+  const [reason, setReason] = useState('')
+  const differs = (shift.difference ?? 0) !== 0
+  const confirm = useMutation({ mutationFn: () => api.confirmShift(token, shift.id, shift.version, reason.trim() || null), onSuccess: onDone })
+  return (
+    <Paper withBorder radius="md" p="md">
+      <Group justify="space-between" wrap="wrap" align="flex-start">
+        <div>
+          <Text fw={700}>{shift.agent} · {shift.officeName}</Text>
+          <Text size="xs" c="dimmed">From {timeOf(shift.openedAt)} to {shift.declaredAt ? timeOf(shift.declaredAt) : '—'} · {shift.ticketsSold} tickets{shift.manualReceipts ? ` (${shift.manualReceipts} from manual receipts)` : ''}</Text>
+        </div>
+        <Stack gap={2} align="flex-end">
+          <Text size="sm">Cash sales {kwacha(shift.cashSales)} − cash refunds {kwacha(shift.cashRefunds)} = expected <b>{kwacha(shift.expectedCash)}</b></Text>
+          <Text size="sm">Counted by the agent <b>{kwacha(shift.declaredCash ?? 0)}</b></Text>
+          <Badge color={differs ? 'red' : 'green'} variant="light">{differs ? `${(shift.difference ?? 0) > 0 ? 'Over' : 'Short'} by ${kwacha(Math.abs(shift.difference ?? 0))}` : 'Cash matches'}</Badge>
+        </Stack>
+      </Group>
+      {shift.mobilePayments.length > 0 && (
+        <>
+          <Text size="sm" fw={600} mt="sm">Mobile-money payments to find in your company account</Text>
+          <Table verticalSpacing={2} mt={4}>
+            <Table.Tbody>
+              {shift.mobilePayments.map((m) => (
+                <Table.Tr key={m.ticketReference}><Table.Td><Text size="xs" ff="monospace">{m.reference}</Text></Table.Td>
+                  <Table.Td><Text size="xs">{m.method === 'MTN_MOMO' ? 'MTN MoMo' : 'Airtel Money'}</Text></Table.Td>
+                  <Table.Td><Text size="xs">{kwacha(m.amount)}</Text></Table.Td><Table.Td><Text size="xs" c="dimmed">{m.ticketReference}</Text></Table.Td></Table.Tr>
+              ))}
+            </Table.Tbody>
+          </Table>
+        </>
+      )}
+      {differs && <Textarea mt="sm" label="Why is the cash different?" required value={reason} onChange={(e) => setReason(e.currentTarget.value)} autosize minRows={1} />}
+      {confirm.error && <ApiError error={confirm.error} />}
+      <Group justify="flex-end" mt="sm">
+        <Button color="teal" radius="xl" disabled={differs && !reason.trim()} loading={confirm.isPending} onClick={() => confirm.mutate()}>Confirm cash-up</Button>
+      </Group>
+    </Paper>
+  )
+}

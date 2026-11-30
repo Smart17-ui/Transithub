@@ -98,8 +98,8 @@ export function ApiError({ error, onReload }: { error: Error; onReload?: () => v
     title = 'Your role does not permit this action'
     hint = 'Contact your administrator if you believe you should have access.'
   } else if (problem?.status === 401) {
-    title = 'Your session has expired'
-    hint = 'For your security you were signed out after a period of inactivity.'
+    title = 'Signing you in again'
+    hint = 'Your session ended after a period of inactivity. Taking you to the sign-in page…'
   }
   // No TransitHub answer at all: the network failed, the server is down, or
   // something else answered (a 404 without our problem code).
@@ -173,6 +173,10 @@ export const roleNames: Record<string, string> = {
   VERIFICATION_OFFICER: 'Compliance Officer',
   PLATFORM_ADMINISTRATOR: 'Platform Administrator',
   COMPANY_ADMINISTRATOR: 'Company Administrator',
+  OPERATIONS_MANAGER: 'Operations Manager',
+  TICKET_AGENT: 'Ticket Agent',
+  TICKET_SUPERVISOR: 'Ticket Supervisor',
+  CONDUCTOR: 'Conductor',
 }
 
 const roleIntros: Record<string, string> = {

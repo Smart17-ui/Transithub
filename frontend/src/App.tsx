@@ -3,8 +3,10 @@ import { AppShell, Button, Container, Group, Paper, Text, Title } from '@mantine
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import type { User } from 'oidc-client-ts'
 import { userManager } from './auth/oidc'
+import { onSessionEnded } from './api/client'
 import { Logo } from './brand/Logo'
-import { CenterMessage, useMe } from './components/common'
+import { CenterMessage } from './components/common'
+import { WorkspaceShell } from './components/WorkspaceShell'
 import { ColorSchemeToggle } from './components/ColorSchemeToggle'
 import { MobileMenu, siteLinks } from './components/MobileMenu'
 import { AboutPage } from './pages/AboutPage'
@@ -20,6 +22,17 @@ import { RegistrationPage } from './pages/RegistrationPage'
 import { ApplicationPage } from './pages/ApplicationPage'
 import { RecordsPage } from './pages/RecordsPage'
 import { StaffPage } from './pages/StaffPage'
+import { CompanyStaffPage } from './pages/CompanyStaffPage'
+import { NetworkPage } from './pages/NetworkPage'
+import { TripsPage } from './pages/TripsPage'
+import { ReportsPage } from './pages/ReportsPage'
+import { TicketsPage } from './pages/TicketsPage'
+import { NotificationsPage } from './pages/NotificationsPage'
+import { CounterPage } from './pages/CounterPage'
+import { FaresPage } from './pages/FaresPage'
+import { TicketPage } from './pages/TicketPage'
+import { BoardingPage } from './pages/BoardingPage'
+import { SupervisorPage } from './pages/SupervisorPage'
 import { InvitationPage } from './pages/InvitationPage'
 import { SyncPage } from './pages/SyncPage'
 import { SignInPage } from './pages/SignInPage'
@@ -28,6 +41,7 @@ function App() {
   const [user, setUser] = useState<User | null>(null)
   const [authReady, setAuthReady] = useState(false)
   const [authError, setAuthError] = useState('')
+  const location = useLocation()
 
   useEffect(() => {
     if (window.location.pathname === '/auth/callback') return
@@ -39,6 +53,20 @@ function App() {
       setUser(current && !current.expired ? current : null)
       setAuthReady(true)
     }).catch(() => setAuthReady(true))
+    // The session ended (server said 401, or background renewal failed): forget the old
+    // sign-in and go straight to the sign-in page, returning here afterwards. Once only.
+    let ending = false
+    const endSession = () => {
+      if (ending) return
+      ending = true
+      const returnTo = window.location.pathname + window.location.search
+      void userManager.removeUser().finally(() => {
+        sessionStorage.setItem('transithub.session-ended', '1')
+        void userManager.signinRedirect({ redirectMethod: 'replace', state: { returnTo } })
+      })
+    }
+    onSessionEnded(endSession)
+    userManager.events.addSilentRenewError(endSession)
     const onLoaded = (loaded: User) => setUser(loaded)
     const onUnloaded = () => setUser(null)
     userManager.events.addUserLoaded(onLoaded)
@@ -46,6 +74,7 @@ function App() {
     return () => {
       userManager.events.removeUserLoaded(onLoaded)
       userManager.events.removeUserUnloaded(onUnloaded)
+      userManager.events.removeSilentRenewError(endSession)
     }
   }, [])
 
@@ -67,33 +96,66 @@ function App() {
   const signInPage = <SignInPage loading={!authReady} error={authError} onSignIn={signIn} />
   const signedIn = (page: ReactNode) => user ? page : signInPage
 
+  const routes = (
+          <Routes>
+            <Route path="/auth/callback" element={<AuthCallback onSignedIn={setUser} />} />
+            <Route path="/" element={user ? <QueuePage token={user.access_token} /> : <LandingPage />} />
+            <Route path="/services" element={<ServicesPage />} />
+            <Route path="/about" element={<AboutPage />} />
+            <Route path="/contact" element={<ContactPage />} />
+            <Route path="/register" element={<RegisterCompanyPage />} />
+            <Route path="/sign-in" element={user ? <Navigate to="/" replace /> : signInPage} />
+            <Route path="/sync" element={signedIn(user && <SyncPage token={user.access_token} />)} />
+            <Route path="/invitation" element={<InvitationPage token={user?.access_token ?? null} />} />
+            <Route path="/staff" element={signedIn(user && <StaffPage token={user.access_token} />)} />
+            <Route path="/counter" element={signedIn(user && <CounterPage token={user.access_token} />)} />
+            <Route path="/boarding" element={signedIn(user && <BoardingPage token={user.access_token} />)} />
+            <Route path="/supervisor" element={signedIn(user && <SupervisorPage token={user.access_token} />)} />
+            <Route path="/fares" element={signedIn(user && <FaresPage token={user.access_token} />)} />
+            <Route path="/tickets/:id" element={signedIn(user && <TicketPage token={user.access_token} />)} />
+            <Route path="/tickets" element={signedIn(user && <TicketsPage token={user.access_token} />)} />
+            <Route path="/reports" element={signedIn(user && <ReportsPage token={user.access_token} />)} />
+            <Route path="/notifications" element={signedIn(user && <NotificationsPage token={user.access_token} />)} />
+            <Route path="/trips" element={signedIn(user && <TripsPage token={user.access_token} />)} />
+            <Route path="/network" element={signedIn(user && <NetworkPage token={user.access_token} />)} />
+            <Route path="/company/staff" element={signedIn(user && <CompanyStaffPage token={user.access_token} />)} />
+            <Route path="/registrations/new" element={signedIn(user && <NewRegistrationPage token={user.access_token} />)} />
+            <Route path="/enquiries" element={signedIn(user && <EnquiriesPage token={user.access_token} />)} />
+            <Route path="/registrations/:id" element={signedIn(user && <RegistrationPage token={user.access_token} />)} />
+            <Route path="/records" element={signedIn(user && <RecordsPage token={user.access_token} />)} />
+            <Route path="/application/:id" element={signedIn(user && <ApplicationPage token={user.access_token} />)} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+  )
+
+  // Signed in: the workspace (sidebar, page title, user menu). The public website keeps its own header.
+  if (user && !PUBLIC_PATHS.includes(location.pathname)) {
+    return (
+      <WorkspaceShell token={user.access_token} userName={user.profile.name || user.profile.preferred_username || 'You'}
+        pageTitle={workspaceTitle(location.pathname)} onSignOut={signOut}>
+        <ScrollToLocation />
+        <PageTitle signedIn />
+        {routes}
+      </WorkspaceShell>
+    )
+  }
+
   return (
     <AppShell header={{ height: 72 }} padding={0}>
       <AppShell.Header className="topbar">
         <Container size="xl" className="topbar-inner">
           <Group gap="lg">
             <Link to="/" className="brand" aria-label="TransitHub home"><Logo tone="onDark" size={28} /></Link>
-            {user && <>
-              <span className="topbar-divider" aria-hidden />
-              <WorkspaceLabel token={user.access_token} />
-              <StaffNav token={user.access_token} />
-            </>}
           </Group>
           <Group gap="md">
-            {!user && authReady && (
+            {authReady && (
               <nav className="topbar-nav" aria-label="Main">
                 {siteLinks.map((link) => <NavLink key={link.to} to={link.to} end={link.end}>{link.label}</NavLink>)}
               </nav>
             )}
-            <span className={user ? undefined : 'topbar-theme'}><ColorSchemeToggle /></span>
+            <span className="topbar-theme"><ColorSchemeToggle /></span>
             {user ? (
-              <>
-                <Group gap={8} className="user-chip">
-                  <span className="user-initials" aria-hidden>{initials(user.profile.name || user.profile.preferred_username)}</span>
-                  <Text size="sm" className="user-name">{user.profile.name || user.profile.preferred_username}</Text>
-                </Group>
-                <Button variant="outline" color="navy.2" radius="xl" size="xs" onClick={signOut} className="topbar-signout">Sign out</Button>
-              </>
+              <Button color="teal" radius="xl" size="sm" component={Link} to="/" className="topbar-signin">Open workspace</Button>
             ) : authReady && (
               <>
                 <Button color="teal" radius="xl" size="sm" component={Link} to="/sign-in" className="topbar-signin">Sign in</Button>
@@ -107,56 +169,28 @@ function App() {
         <Container size="xl" className="page-shell">
           <ScrollToLocation />
           <PageTitle signedIn={!!user} />
-          <Routes>
-            <Route path="/auth/callback" element={<AuthCallback onSignedIn={setUser} />} />
-            <Route path="/" element={user ? <QueuePage token={user.access_token} /> : <LandingPage />} />
-            <Route path="/services" element={<ServicesPage />} />
-            <Route path="/about" element={<AboutPage />} />
-            <Route path="/contact" element={<ContactPage />} />
-            <Route path="/register" element={<RegisterCompanyPage />} />
-            <Route path="/sign-in" element={user ? <Navigate to="/" replace /> : signInPage} />
-            <Route path="/sync" element={signedIn(user && <SyncPage token={user.access_token} />)} />
-            <Route path="/invitation" element={<InvitationPage token={user?.access_token ?? null} />} />
-            <Route path="/staff" element={signedIn(user && <StaffPage token={user.access_token} />)} />
-            <Route path="/registrations/new" element={signedIn(user && <NewRegistrationPage token={user.access_token} />)} />
-            <Route path="/enquiries" element={signedIn(user && <EnquiriesPage token={user.access_token} />)} />
-            <Route path="/registrations/:id" element={signedIn(user && <RegistrationPage token={user.access_token} />)} />
-            <Route path="/records" element={signedIn(user && <RecordsPage token={user.access_token} />)} />
-            <Route path="/application/:id" element={signedIn(user && <ApplicationPage token={user.access_token} />)} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+          {routes}
         </Container>
       </AppShell.Main>
     </AppShell>
   )
 }
 
-/** Says whose workspace this is: TransitHub staff, a bus company, or someone applying. */
-function WorkspaceLabel({ token }: { token: string }) {
-  const { me } = useMe(token)
-  if (!me) return null
-  const label = me.roles.length === 0 ? 'My application'
-    : me.roles.every((role) => role === 'COMPANY_ADMINISTRATOR') ? 'Company workspace'
-    : 'Staff workspace'
-  return <Text size="sm" className="topbar-product">{label}</Text>
-}
+/** Website pages that stay public even when someone is signed in. */
+const PUBLIC_PATHS = ['/services', '/about', '/contact', '/register', '/sign-in', '/auth/callback']
 
-/** The staff workspace's sections, each shown only to those whose role uses it. */
-function StaffNav({ token }: { token: string }) {
-  const { can } = useMe(token)
-  const links = [
-    { to: '/', label: 'Applications', show: can('registration.view'), end: true },
-    { to: '/records', label: 'Company records', show: can('registration.view'), end: false },
-    { to: '/enquiries', label: 'Enquiries', show: can('enquiry.manage'), end: false },
-    { to: '/sync', label: 'Offline sync', show: can('registration.resolve-sync-conflict'), end: false },
-    { to: '/staff', label: 'Staff', show: can('platform-user.manage'), end: false },
-  ].filter((l) => l.show)
-  if (links.length < 2) return null
-  return (
-    <nav className="topbar-nav staff-nav" aria-label="Workspace">
-      {links.map((l) => <NavLink key={l.to} to={l.to} end={l.end}>{l.label}</NavLink>)}
-    </nav>
-  )
+/** The name of each workspace page: shown in its header and the browser tab. */
+function workspaceTitle(pathname: string): string | undefined {
+  if (pathname.startsWith('/tickets/')) return 'Ticket'
+  if (pathname === '/registrations/new') return 'New registration'
+  if (pathname.startsWith('/registrations/')) return 'Registration'
+  if (pathname.startsWith('/application/')) return 'My application'
+  return ({
+    '/': 'Overview', '/enquiries': 'Enquiries', '/records': 'Company records', '/staff': 'TransitHub staff',
+    '/company/staff': 'Your staff', '/network': 'Routes and buses', '/trips': 'Timetable and trips', '/counter': 'Counter',
+    '/fares': 'Fares and refunds', '/boarding': 'Boarding', '/supervisor': 'Refunds and cash-ups', '/sync': 'Offline sync',
+    '/invitation': 'Your invitation', '/tickets': 'Tickets sold', '/reports': 'Reports', '/notifications': 'Notifications',
+  } as Record<string, string>)[pathname]
 }
 
 /** Names the browser tab after the page: the public site for visitors, the workspace for staff. */
@@ -172,24 +206,11 @@ function PageTitle({ signedIn }: { signedIn: boolean }) {
       '/sign-in': 'Sign in',
       '/invitation': 'Your invitation',
     }
-    const staffTitle = pathname === '/' ? 'Work queue'
-      : pathname === '/enquiries' ? 'Enquiries'
-      : pathname === '/records' ? 'Company records'
-      : pathname === '/staff' ? 'Staff'
-      : pathname === '/sync' ? 'Offline sync'
-      : pathname === '/invitation' ? 'Your invitation'
-      : pathname === '/registrations/new' ? 'New registration'
-      : pathname.startsWith('/registrations/') ? 'Registration'
-      : pathname.startsWith('/application/') ? 'My application'
-      : undefined
+    const staffTitle = workspaceTitle(pathname)
     const page = signedIn ? staffTitle ?? publicTitles[pathname] : publicTitles[pathname] ?? 'Sign in'
     document.title = page ? `TransitHub · ${page}` : 'TransitHub'
   }, [pathname, signedIn])
   return null
-}
-
-function initials(name: string | undefined) {
-  return (name ?? '?').split(/[\s._@-]+/).filter(Boolean).slice(0, 2).map((part) => part[0]!.toUpperCase()).join('') || '?'
 }
 
 const RETRY_KEY = 'transithub.signin-retry'

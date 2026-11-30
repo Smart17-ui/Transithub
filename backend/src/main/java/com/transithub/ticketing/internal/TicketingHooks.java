@@ -1,0 +1,93 @@
+package com.transithub.ticketing.internal;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+
+import com.transithub.operations.TripTickets;
+import com.transithub.shared.notification.NotificationOutbox;
+import com.transithub.shared.notification.RecipientDirectory;
+
+/**
+ * Ticketing's answers to other modules: sold seats for trip changes (A5, AC-R2-TRP-03),
+ * passengers to notify when the company cancels a trip (R2-12), and how to reach a
+ * passenger by SMS ({@code ticket:<id>}). The outbox stores only that reference.
+ */
+@Component
+class TicketingHooks implements TripTickets, RecipientDirectory {
+
+    private final JdbcClient jdbc;
+    private final NotificationOutbox outbox;
+
+    TicketingHooks(JdbcClient jdbc, NotificationOutbox outbox) {
+        this.jdbc = jdbc;
+        this.outbox = outbox;
+    }
+
+    @Override
+    public int highestSeatInUse(UUID tripId) {
+        return jdbc.sql("""
+                SELECT coalesce(max(seat_number), 0) FROM ticket WHERE trip_id = :trip AND status IN ('ISSUED', 'BOARDED')
+                """).param("trip", tripId).query(Integer.class).single();
+    }
+
+    /** Every passenger with a phone is told; their tickets appear on the "to be resolved" list (2e). */
+    @Override
+    public void tripCancelled(UUID tripId, String reason) {
+        record Passenger(UUID ticketId, UUID companyId, String reference) {
+        }
+        List<Passenger> passengers = jdbc.sql("""
+                SELECT id, company_id, reference FROM ticket
+                 WHERE trip_id = :trip AND status = 'ISSUED' AND passenger_phone IS NOT NULL
+                """).param("trip", tripId)
+                .query((rs, n) -> new Passenger(rs.getObject("id", UUID.class), rs.getObject("company_id", UUID.class),
+                        rs.getString("reference")))
+                .list();
+        for (Passenger p : passengers) {
+            outbox.enqueue("ticket:" + p.ticketId(), "ticket.trip-cancelled",
+                    Map.of("reference", p.reference(), "reason", reason), p.companyId());
+        }
+    }
+
+    @Override
+    public void tripDeparted(UUID tripId) {
+        jdbc.sql("UPDATE ticket SET status = 'NO_SHOW', version = version + 1 WHERE trip_id = :trip AND status = 'ISSUED'")
+                .param("trip", tripId).update();
+    }
+
+    @Override
+    public java.util.Map<UUID, Integer> liveTicketCounts(java.util.Collection<UUID> tripIds) {
+        if (tripIds.isEmpty()) {
+            return java.util.Map.of();
+        }
+        java.util.Map<UUID, Integer> counts = new java.util.HashMap<>();
+        jdbc.sql("""
+                SELECT trip_id, count(*) AS n FROM ticket
+                 WHERE trip_id IN (:trips) AND status IN ('ISSUED', 'BOARDED') GROUP BY trip_id
+                """).param("trips", tripIds)
+                .query((rs, n) -> counts.put(rs.getObject("trip_id", UUID.class), rs.getInt("n")))
+                .list();
+        return counts;
+    }
+
+    @Override
+    public Optional<Contact> find(String recipient) {
+        if (!recipient.startsWith("ticket:")) {
+            return Optional.empty();
+        }
+        UUID id;
+        try {
+            id = UUID.fromString(recipient.substring("ticket:".length()));
+        } catch (IllegalArgumentException notATicket) {
+            return Optional.empty();
+        }
+        return jdbc.sql("SELECT passenger_name, passenger_phone FROM ticket WHERE id = :id").param("id", id)
+                .query((rs, n) -> new Contact(rs.getString("passenger_name"), null, rs.getString("passenger_phone")))
+                .optional()
+                .filter(c -> c.phone() != null);
+    }
+}
