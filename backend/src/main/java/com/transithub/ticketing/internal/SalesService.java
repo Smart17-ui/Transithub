@@ -257,7 +257,8 @@ class SalesService {
                 Map.of("reference", ticketReference, "tripId", trip.id().toString(), "seat", sale.seatNumber(),
                         "price", Kwacha.of(price).toPlainString(), "paymentMethod", method));
         Ticket ticket = find("t.id = :key", id).getFirst();
-        if (phone != null) {
+        // Online bookings get one SMS for the whole booking, with the ticket link (3e).
+        if (phone != null && online == null) {
             outbox.enqueue("ticket:" + id, "ticket.issued", smsParameters(ticket), companyId);
         }
         return ticket;

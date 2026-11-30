@@ -95,6 +95,18 @@ final class NotificationMessages {
                     hello + text(p, "companyName") + " has added a payout account for online ticket sales. Check that it is in "
                             + "the company's or a director's name and verify or reject it: " + app + "/payout-accounts" + signOff,
                     "TransitHub: payout account to verify for " + text(p, "companyName") + ".");
+            case "booking.paid" -> {
+                // No names or phone numbers in the message: the link shows the tickets (BP-03 L).
+                String link = app + "/t/" + token;
+                String seats = text(p, "seats").equals("1") ? "1 seat" : text(p, "seats") + " seats";
+                yield new Message(
+                        "Your tickets for booking " + reference,
+                        hello + text(p, "company") + ": " + text(p, "from") + " to " + text(p, "to") + ", "
+                                + dayTime(text(p, "departsAt")) + ", " + seats + ". Booking " + reference + " is paid.\n\n"
+                                + "Your tickets: " + link + "\nShow them, or this booking reference, when you board." + signOff,
+                        text(p, "company") + " booking " + reference + " paid: " + text(p, "from") + "-" + text(p, "to") + " "
+                                + dayTime(text(p, "departsAt")) + ", " + seats + ". Tickets: " + link);
+            }
             case "booking.seats-changed" -> new Message(
                     "Your seats changed (booking " + reference + ")",
                     hello + "Your payment for booking " + reference + " arrived after your seats were released, so we gave you "

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  Badge, Button, Group, Loader, Paper, SegmentedControl, SimpleGrid, Stack, Text, TextInput, Title,
+  Alert, Badge, Button, Group, Loader, Paper, SegmentedControl, SimpleGrid, Stack, Text, TextInput, Title,
 } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
@@ -206,7 +206,12 @@ function BookingSummary({ b, token, onRelease, releasing, onChanged }: {
         {b.status === 'PAID' && (
           <Stack gap="sm">
             <Text fw={700} c="teal">Paid. Your tickets are confirmed.</Text>
-            <Text size="sm">Your tickets are on their way by SMS to {b.contactPhone}. Show them, or this booking reference, when you board.</Text>
+            {b.tickets.map((t) => (
+              <Group key={t.reference} justify="space-between">
+                <Text size="sm">Seat {t.seatNumber} · {t.name}</Text><Text size="sm" fw={700}>{t.reference}</Text>
+              </Group>
+            ))}
+            <Text size="sm">We've sent a link to your tickets by SMS to {b.contactPhone}. Show the tickets, or this booking reference, when you board.</Text>
           </Stack>
         )}
         {b.status === 'REFUND_DUE' && (
@@ -258,6 +263,12 @@ function PayForm({ b, token, onPaying }: { b: OnlineBooking; token: string; onPa
   return (
     <Stack gap="sm">
       <Text fw={700}>Pay {kwacha(b.total)} with mobile money</Text>
+      {b.paidBookingOnSameTrip && (
+        <Alert color="orange" variant="light" title="You already have a paid booking on this bus">
+          Booking {b.paidBookingOnSameTrip} with this phone number is already paid for this trip. If you're booking for
+          someone else, carry on; otherwise you don't need to pay again.
+        </Alert>
+      )}
       <SegmentedControl fullWidth value={network} onChange={(v) => setNetwork(v as Network)} data={NETWORKS} />
       <TextInput label="Number paying" value={payer} onChange={(e) => setPayer(e.currentTarget.value)}
         description="You'll get a prompt on this phone to approve the payment." error={detected && detected !== network ? 'This number is on another network' : undefined} />
@@ -289,4 +300,46 @@ function useCountdown(until: string | null, onDone: () => void) {
   useEffect(() => { if (until && ms <= 0) onDone() }, [until, ms <= 0]) // eslint-disable-line react-hooks/exhaustive-deps
   const s = Math.max(0, Math.ceil(ms / 1000))
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}
+
+/**
+ * The link in the passenger's SMS (AC-R3-TKT-01): the tickets, ready to show or print.
+ * It can't pay, cancel or change anything, and shows no phone or ID numbers.
+ */
+export function TicketLinkPage() {
+  const { link = '' } = useParams()
+  const set = useQuery({ queryKey: ['ticket-link', link], queryFn: () => api.ticketsByLink(link) })
+  const t = set.data
+  return (
+    <PublicPage eyebrow="Your tickets" title={t ? `${t.fromStop} to ${t.toStop}` : 'Your tickets'}
+      lead={t ? `${t.companyName} · ${dayTime(t.departsAt)}, arriving ${timeOf(t.arrivesAt)}` : 'Loading…'}>
+      <section className="landing-section" aria-label="Tickets">
+        {set.error && <ApiError error={set.error} />}
+        {t && (
+          <Stack gap="md">
+            <Group justify="space-between">
+              <Text>Booking <b>{t.bookingReference}</b>{t.busRegistration ? ` · Bus ${t.busRegistration}` : ''}</Text>
+              <Button variant="light" color="teal" radius="xl" onClick={() => window.print()}>Print</Button>
+            </Group>
+            <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
+              {t.tickets.map((x) => (
+                <Paper key={x.reference} className="panel" radius="lg" p="lg">
+                  <Group justify="space-between" mb="xs">
+                    <Text size="xs" c="dimmed" tt="uppercase" fw={700}>Ticket</Text>
+                    <Badge variant="light" color={x.status === 'ISSUED' || x.status === 'BOARDED' ? 'teal' : 'gray'}>
+                      {({ ISSUED: 'Valid', BOARDED: 'Boarded', CANCELLED: 'Cancelled', MOVED: 'Moved', NO_SHOW: 'Not used' } as Record<string, string>)[x.status] ?? x.status}
+                    </Badge>
+                  </Group>
+                  <Title order={3}>{x.reference}</Title>
+                  <Text mt="xs">{x.name}{x.type === 'CHILD' ? ' (child)' : ''}</Text>
+                  <Text fw={800} size="xl">Seat {x.seatNumber}</Text>
+                  <Text size="sm" c="dimmed">{t.fromStop} → {t.toStop} · {dayTime(t.departsAt)}</Text>
+                </Paper>
+              ))}
+            </SimpleGrid>
+          </Stack>
+        )}
+      </section>
+    </PublicPage>
+  )
 }

@@ -14,6 +14,9 @@ spring:
     locations: classpath:db/migration
 
 transithub:
+  notifications:
+    # LOCAL DEVELOPMENT ONLY: the log stands in for the phone, so show ticket links in logged SMS.
+    log-sms-links: true
   payments:
     # LOCAL DEVELOPMENT ONLY: the test provider; no money moves. Never set in production.
     provider: simulated
