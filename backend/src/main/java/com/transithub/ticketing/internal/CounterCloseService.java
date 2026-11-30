@@ -86,7 +86,7 @@ class CounterCloseService {
 
     ShiftReview close(BigDecimal declaredCash) {
         UUID companyId = authorization.requireInCompany(Permission.TICKET_SELL);
-        SalesService.Shift shift = sales.currentShift().filter(s -> "OPEN".equals(s.status()))
+        SalesService.Shift shift = sales.lockOpenShift(true)
                 .orElseThrow(() -> new TicketingRuleException("You have no open shift."));
         long expected = Kwacha.toNgwee(shift.cashIn()) - Kwacha.toNgwee(shift.cashOut());
         jdbc.sql("""
@@ -181,7 +181,7 @@ class CounterCloseService {
     /** A sale made on a numbered manual receipt while the office was offline, entered on the agent's shift. */
     SalesService.Ticket backCapture(SalesService.Sale sale, String manualReceiptNumber) {
         UUID companyId = authorization.requireInCompany(Permission.TICKET_SELL);
-        SalesService.Shift shift = sales.currentShift().filter(s -> "OPEN".equals(s.status()))
+        SalesService.Shift shift = sales.lockOpenShift(false)
                 .orElseThrow(() -> new TicketingRuleException("Open your shift before entering manual receipts."));
         String receipt = manualReceiptNumber.strip().toUpperCase(java.util.Locale.ROOT);
         if (receipt.isEmpty()) {

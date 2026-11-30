@@ -43,7 +43,7 @@ export function useWorkspaceNav(token: string): Group[] {
     ] },
     { title: 'Insights', items: [
       { to: '/reports', label: 'Reports', icon: IconChartBar, show: can('sales.view') },
-      { to: '/notifications', label: 'Notifications', icon: IconBell, show: !!me && me.roles.length > 0 },
+      { to: '/notifications', label: 'Notifications', icon: IconBell, show: can('audit.view') || can('sales.view') },
     ] },
     { title: 'Administration', items: [
       { to: '/company/staff', label: 'Your staff', icon: IconUsersGroup, show: can('company-user.manage') },

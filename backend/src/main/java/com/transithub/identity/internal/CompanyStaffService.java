@@ -193,8 +193,18 @@ class CompanyStaffService {
 
     void resendSetupEmail(UUID userId) {
         UUID companyId = requireManager();
-        member(userId);
-        identityProvider.sendSetupEmail(subjectOf(userId));
+        // Only for someone who works here now and hasn't finished setting up: the set-up
+        // actions (new password, authenticator) would otherwise be forced on a former
+        // employee's working account, perhaps used for another company.
+        if (member(userId).roles().isEmpty()) {
+            throw new StaffManagementService.StaffRuleException("This person no longer works for the company.");
+        }
+        String subject = subjectOf(userId);
+        if (identityProvider.hasPassword(subject)) {
+            throw new StaffManagementService.StaffRuleException(
+                    "This person has already set up their account. They can reset a forgotten password on the sign-in page.");
+        }
+        identityProvider.sendSetupEmail(subject);
         audit.record("company.setup-email-sent", "UserAccount", userId, companyId, null, null);
     }
 

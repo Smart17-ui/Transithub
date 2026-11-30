@@ -14,7 +14,9 @@ export function NotificationBell({ token }: { token: string }) {
   const { me, can } = useMe(token)
   const staff = !!me && me.roles.length > 0
   const company = can('network.view')
-  const feed = useQuery({ queryKey: ['activity', 8], queryFn: () => api.activity(token, 8), enabled: staff, refetchInterval: 30_000 })
+  // The activity feed is the audit trail: TransitHub's auditors and a company's managers only.
+  const activity = can('audit.view') || can('sales.view')
+  const feed = useQuery({ queryKey: ['activity', 8], queryFn: () => api.activity(token, 8), enabled: activity, refetchInterval: 30_000 })
   const overview = useQuery({ queryKey: ['overview'], queryFn: () => api.overview(token), enabled: company, refetchInterval: 60_000 })
   if (!staff) return null
   const o = overview.data
@@ -33,7 +35,7 @@ export function NotificationBell({ token }: { token: string }) {
       </Popover.Target>
       <Popover.Dropdown p={0}>
         <Group justify="space-between" px="md" py="sm"><Text fw={700}>Notifications</Text>
-          <Anchor component={Link} to="/notifications" size="xs">See all</Anchor></Group>
+          {activity && <Anchor component={Link} to="/notifications" size="xs">See all</Anchor>}</Group>
         <Divider />
         {tasks.length > 0 && (
           <Stack gap={4} p="sm">
@@ -45,7 +47,8 @@ export function NotificationBell({ token }: { token: string }) {
             ))}
           </Stack>
         )}
-        <Stack gap={0} p="sm" className="bell-list">
+        {!activity && tasks.length === 0 && <Text size="sm" c="dimmed" p="md">Nothing waiting for you.</Text>}
+        {activity && <Stack gap={0} p="sm" className="bell-list">
           <Text size="xs" fw={700} c="dimmed" tt="uppercase" mb={4}>Latest activity</Text>
           {feed.data?.events.slice(0, 8).map((e) => {
             const s = sentence(e)
@@ -58,7 +61,7 @@ export function NotificationBell({ token }: { token: string }) {
             )
           })}
           {feed.data?.events.length === 0 && <Text size="sm" c="dimmed">Nothing yet.</Text>}
-        </Stack>
+        </Stack>}
       </Popover.Dropdown>
     </Popover>
   )

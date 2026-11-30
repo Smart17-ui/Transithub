@@ -50,7 +50,6 @@ public class Authorization {
         }
     }
 
-    /** The identity provider's subject of the verified token, even for users not yet known to TransitHub. */
     /**
      * Release 2: the permission must hold inside the user's own company. Returns that
      * company, which every company-owned record is then written to (row-level security
@@ -65,6 +64,7 @@ public class Authorization {
         return scope.companyId();
     }
 
+    /** The identity provider's subject of the verified token, even for users not yet known to TransitHub. */
     public Optional<String> currentSubject() {
         return principals.currentSubject();
     }

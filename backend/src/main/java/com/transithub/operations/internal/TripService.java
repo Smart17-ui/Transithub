@@ -142,6 +142,7 @@ class TripService {
         int kept = 0;
         List<UUID> future = jdbc.sql("""
                 SELECT id FROM trip WHERE timetable_id = :id AND status = 'SCHEDULED' AND departure_at > :now
+                 ORDER BY id FOR UPDATE
                 """).param("id", id).param("now", now()).query(UUID.class).list();
         for (UUID tripId : future) {
             if (tickets.stream().anyMatch(t -> t.hasLiveTickets(tripId))) {
@@ -237,6 +238,7 @@ class TripService {
     /** A5: the bus's layout must still have every seat already sold on this trip. */
     TripSummary assignBus(UUID tripId, long version, UUID busId) {
         UUID companyId = authorization.requireInCompany(Permission.TRIP_MANAGE);
+        lockTrip(tripId);
         TripSummary trip = trip(tripId);
         requireScheduled(trip);
         record BusRow(UUID typeId, int seats, boolean active, String registration) {
@@ -270,6 +272,7 @@ class TripService {
     /** R2-12: the company cancels a trip; ticketing notifies its passengers in the same transaction. */
     TripSummary cancelTrip(UUID tripId, long version, String reason) {
         UUID companyId = authorization.requireInCompany(Permission.TRIP_MANAGE);
+        lockTrip(tripId);
         TripSummary trip = trip(tripId);
         requireScheduled(trip);
         if (trip.version() != version) {
@@ -287,6 +290,7 @@ class TripService {
             throw new org.springframework.security.access.AccessDeniedException("Conductors and managers mark departures.");
         }
         UUID companyId = authorization.requireInCompany(Permission.NETWORK_VIEW);
+        lockTrip(tripId);
         TripSummary trip = trip(tripId);
         requireScheduled(trip);
         jdbc.sql("""
@@ -299,6 +303,17 @@ class TripService {
     }
 
     // --- helpers ---------------------------------------------------------------
+
+    /**
+     * Locks the trip for a change to it (bus, cancellation, departure). Sales and moves hold
+     * a shared lock on the trip (TripDirectory.findForTicketing) until they commit, so a
+     * change waits for sales in flight and then sees their tickets, and a sale that starts
+     * meanwhile waits and then sees the changed trip.
+     */
+    private void lockTrip(UUID tripId) {
+        jdbc.sql("SELECT id FROM trip WHERE id = :id FOR UPDATE").param("id", tripId).query(UUID.class).optional()
+                .orElseThrow(() -> new NetworkService.NetworkRuleException("Unknown trip."));
+    }
 
     private void markCancelled(UUID tripId, String reason) {
         jdbc.sql("""

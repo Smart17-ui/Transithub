@@ -80,7 +80,9 @@ class RefundService {
         }
         TripDirectory.Trip trip = trips.find(ticket.tripId()).orElseThrow();
         boolean companyCancelled = "CANCELLED".equals(trip.status());
-        if (!companyCancelled && !trip.scheduled()) {
+        // The departure time counts, not only the conductor pressing Depart: after it, the
+        // passenger may be on the bus and the seat must stay theirs (a no-show, not a cancellation).
+        if (!companyCancelled && (!trip.scheduled() || !trip.departureAt().isAfter(sales.now().toInstant()))) {
             throw new TicketingRuleException("The bus has left; this ticket can no longer be cancelled.");
         }
         long amount = due(ticket);
@@ -151,7 +153,7 @@ class RefundService {
         UUID shiftId = null;
         String ref = null;
         if (method == PaidMethod.CASH) {
-            shiftId = sales.currentShift().filter(s -> "OPEN".equals(s.status()))
+            shiftId = sales.lockOpenShift(false)
                     .orElseThrow(() -> new TicketingRuleException("Open your shift to pay cash from your drawer.")).id();
         } else {
             ref = reference == null || reference.isBlank() ? null : reference.strip().toUpperCase(Locale.ROOT);
