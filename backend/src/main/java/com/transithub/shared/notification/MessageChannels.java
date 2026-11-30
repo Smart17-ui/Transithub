@@ -45,9 +45,19 @@ public class MessageChannels {
 
     @Bean
     @ConditionalOnMissingBean(SmsSender.class)
-    SmsSender loggingSmsSender() {
+    SmsSender loggingSmsSender(@Value("${transithub.notifications.log-sms-links:false}") boolean showLinks) {
         Logger log = LoggerFactory.getLogger("transithub.sms");
-        return (phone, text) -> log.info("SMS (not sent, no provider yet) to {}: {}", mask(phone), text);
+        return (phone, text) -> log.info("SMS (not sent, no provider yet) to {}: {}", mask(phone),
+                showLinks ? text : hideSecrets(text));
+    }
+
+    /**
+     * Links in messages carry secrets (a ticket link, an invitation). Logs must not, except on a
+     * developer's computer where the log stands in for the phone
+     * ({@code transithub.notifications.log-sms-links: true}).
+     */
+    static String hideSecrets(String text) {
+        return text.replaceAll("(/t/|token=)[A-Za-z0-9_-]+", "$1[hidden]");
     }
 
     /** +260971234567 becomes +260*****4567: enough to tell numbers apart in a log, no more. */

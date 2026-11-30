@@ -28,6 +28,7 @@ import com.transithub.shared.tenancy.TenantContext;
 import com.transithub.shared.tenancy.TenantScope;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -56,6 +57,9 @@ class OnlinePaymentIntegrationTest {
 
     @Autowired
     private TestMarketplace marketplace;
+
+    @Autowired
+    private com.transithub.shared.storage.SecretSealer sealer;
 
     @Test
     void aConfirmedPaymentIssuesOnlineTicketsOnceToTheVerifiedAccountWithCommission() throws Exception {
@@ -87,6 +91,36 @@ class OnlinePaymentIntegrationTest {
         assertThat(tickets.get(0).get("shift_id")).isNull();
         // The seats are the tickets' now: the counter still can't sell them.
         sell(f, 14).andExpect(status().isConflict());
+
+        // 3e: one SMS for the booking, not one per ticket, with a sealed link that only shows the tickets.
+        assertThat(outbox("booking:" + mary.id(), "booking.paid")).isEqualTo(1);
+        Long perTicket = jdbc.sql("""
+                SELECT count(*) FROM notification_outbox o JOIN ticket t ON o.recipient_user_id = 'ticket:' || t.id
+                 WHERE t.booking_id = :b AND o.template = 'ticket.issued'
+                """).param("b", mary.id()).query(Long.class).single();
+        assertThat(perTicket).isZero();
+        String sealed = jdbc.sql("""
+                SELECT parameters ->> 'sealedToken' FROM notification_outbox
+                 WHERE recipient_user_id = :r AND template = 'booking.paid'
+                """).param("r", "booking:" + mary.id()).query(String.class).single();
+        String link = sealer.unseal(sealed);
+        assertThat(sealed).doesNotContain(link);
+        String ticketPage = mockMvc.perform(get("/api/v1/public/tickets/" + link))         // no sign-in, no booking token
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tickets.length()").value(2))
+                .andExpect(jsonPath("$.tickets[0].seatNumber").value(14))
+                .andExpect(jsonPath("$.tickets[0].reference").value(org.hamcrest.Matchers.startsWith("TKT-")))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(ticketPage).doesNotContain("+260966123456");                              // no phone on the page
+        mockMvc.perform(get("/api/v1/public/tickets/" + link + "x")).andExpect(status().isNotFound());
+        // The passenger's own page shows the tickets too.
+        mockMvc.perform(get(BOOKINGS + "/" + mary.id()).header(TOKEN, mary.token()))
+                .andExpect(jsonPath("$.tickets.length()").value(2));
+
+        // AC-R3-DUP-01: booking the same trip again with the same phone warns before paying.
+        Held again = hold(f, "0966 123 456", 20);
+        mockMvc.perform(get(BOOKINGS + "/" + again.id()).header(TOKEN, again.token()))
+                .andExpect(jsonPath("$.paidBookingOnSameTrip").isNotEmpty());
     }
 
     @Test

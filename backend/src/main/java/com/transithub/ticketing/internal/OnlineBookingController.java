@@ -130,6 +130,26 @@ class OnlineBookingController {
         return asCompany(company, () -> payments.refresh(id, token));
     }
 
+    /**
+     * The link in the passenger's SMS: shows the booking's tickets, nothing else. Anyone with
+     * the link can see them (as with a printed ticket); it can't pay, cancel or change anything.
+     */
+    @GetMapping("/api/v1/public/tickets/{link}")
+    OnlineBookingService.TicketSet tickets(@PathVariable String link, HttpServletRequest http) {
+        limit(lookups, http);
+        record Found(UUID bookingId, UUID companyId) {
+        }
+        Found found = link.length() > 100 ? null : TenantContext.callAs(TenantScope.platform(), () -> jdbc.sql("""
+                SELECT id, company_id FROM booking WHERE ticket_link_hash = :hash
+                """).param("hash", OnlineBookingService.sha256(link))
+                .query((rs, n) -> new Found(rs.getObject("id", UUID.class), rs.getObject("company_id", UUID.class)))
+                .optional().orElse(null));
+        if (found == null) {
+            throw new OnlineBookingService.BookingNotFoundException();
+        }
+        return asCompany(found.companyId(), () -> bookings.ticketSet(found.bookingId()));
+    }
+
     // --- helpers ----------------------------------------------------------------------
 
     private UUID companyOfTrip(UUID tripId) {

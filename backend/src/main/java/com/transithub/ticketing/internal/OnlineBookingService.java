@@ -58,9 +58,25 @@ class OnlineBookingService {
     record Seat(int seatNumber, String name, String type, BigDecimal price) {
     }
 
+    /** A ticket of a paid booking, as the passenger may see it (no phone or ID number). */
+    record IssuedTicket(String reference, int seatNumber, String name, String type, String status) {
+    }
+
+    /**
+     * @param tickets               once paid: the booking's tickets
+     * @param paidBookingOnSameTrip while not yet paid: the reference of a paid booking with the
+     *                              same phone on the same trip, if any (AC-R3-DUP-01, R3-11)
+     */
     record Booking(UUID id, String reference, String status, UUID tripId, String companyName, String routeName,
                    String fromStop, String toStop, Instant departsAt, Instant arrivesAt, List<Seat> seats,
-                   BigDecimal total, Instant heldUntil, String contactPhone, long version) {
+                   BigDecimal total, Instant heldUntil, String contactPhone, long version,
+                   List<IssuedTicket> tickets, @Nullable String paidBookingOnSameTrip) {
+    }
+
+    /** What the ticket link shows (AC-R3-TKT-01): the journey and the tickets, nothing more. */
+    record TicketSet(String bookingReference, String status, String companyName, String routeName, String fromStop,
+                     String toStop, Instant departsAt, Instant arrivesAt, @Nullable String busRegistration,
+                     List<IssuedTicket> tickets) {
     }
 
     record Held(Booking booking, String accessToken) {
@@ -292,9 +308,34 @@ class OnlineBookingService {
                         rs.getString("passenger_type"), Kwacha.of(rs.getLong("price_ngwee")))).list();
         // A hold whose time is up reads as expired straight away, before the clean-up job has run.
         String status = "HELD".equals(h.status()) && !h.heldUntil().isAfter(clock.instant()) ? "EXPIRED" : h.status();
+        String duplicate = !"HELD".equals(status) && !"PAYING".equals(status) ? null : jdbc.sql("""
+                SELECT reference FROM booking
+                 WHERE trip_id = :trip AND contact_phone = :phone AND status = 'PAID' AND id <> :id
+                 ORDER BY created_at DESC LIMIT 1
+                """).param("trip", h.tripId()).param("phone", h.phone()).param("id", id).query(String.class).optional()
+                .orElse(null);
         return new Booking(h.id(), h.reference(), status, h.tripId(), companyName(h.companyId()), trip.routeName(),
                 stop(trip, h.from()).name(), stop(trip, h.to()).name(), at(trip, h.from()), at(trip, h.to()), seats,
-                Kwacha.of(h.total()), h.heldUntil(), h.phone(), h.version());
+                Kwacha.of(h.total()), h.heldUntil(), h.phone(), h.version(), issuedTickets(id), duplicate);
+    }
+
+    /** The tickets behind a ticket link (the controller found the booking by the link's hash). */
+    @Transactional(readOnly = true)
+    TicketSet ticketSet(UUID bookingId) {
+        Booking b = booking(bookingId);
+        TripDirectory.Trip trip = trips.find(b.tripId()).orElseThrow();
+        return new TicketSet(b.reference(), b.status(), b.companyName(), b.routeName(), b.fromStop(), b.toStop(),
+                b.departsAt(), b.arrivesAt(), trip.busRegistration(), b.tickets());
+    }
+
+    private List<IssuedTicket> issuedTickets(UUID bookingId) {
+        return jdbc.sql("""
+                SELECT reference, seat_number, passenger_name, passenger_type, status FROM ticket
+                 WHERE booking_id = :b ORDER BY seat_number
+                """).param("b", bookingId)
+                .query((rs, n) -> new IssuedTicket(rs.getString("reference"), rs.getInt("seat_number"),
+                        rs.getString("passenger_name"), rs.getString("passenger_type"), rs.getString("status")))
+                .list();
     }
 
     private UUID companyOf(UUID bookingId) {
@@ -334,7 +375,7 @@ class OnlineBookingService {
         return reference.toString();
     }
 
-    private static String newToken() {
+    static String newToken() {
         byte[] bytes = new byte[32];
         RANDOM.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);

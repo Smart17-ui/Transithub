@@ -2,7 +2,7 @@ import type {
   CompanyStaffMember, Overview, ActivityFeed, SalesReport, Refund, ShiftReview, Fare, RefundPolicy, SalesShift, SeatMap, Ticket, SaleInput, Timetable, TripSummary, NetworkStop, NetworkRoute, BusType, Bus, TicketOffice,
   DraftSnapshot, QuarantinedItem, SyncConflict, StaffUser, Application, ApplicationSummary, AssessmentOutcome, AuditPage, Company, CompanyDetails, Declaration, DecisionSummary, DuplicateFlag, Enquiry, EnquiryPage, EvidenceType, Me, NewEnquiry,
   Registration, RegistrationList, RegistrationStatus, RegistryResult, RegistrySource, RepresentativeInput, StaffMember,
-  VerificationSummary, OnlineSalesSettings, PayoutAccount, PayoutMethod, PayoutReview, CommissionRate, TripOffer, PublicSeatMap, HoldPassenger, OnlineBooking,
+  VerificationSummary, OnlineSalesSettings, PayoutAccount, PayoutMethod, PayoutReview, CommissionRate, TripOffer, PublicSeatMap, HoldPassenger, OnlineBooking, TicketSet,
 } from './types'
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL || ''
@@ -229,6 +229,7 @@ export const api = {
     publicSend<OnlineBooking>(`/api/v1/public/bookings/${encodeURIComponent(id)}/payment`, 'POST', { network, payerPhone }, { 'X-Booking-Token': token }),
   checkBooking: (id: string, token: string) =>
     publicSend<OnlineBooking>(`/api/v1/public/bookings/${encodeURIComponent(id)}/check`, 'POST', {}, { 'X-Booking-Token': token }),
+  ticketsByLink: (link: string) => publicGet<TicketSet>(`/api/v1/public/tickets/${encodeURIComponent(link)}`),
   releaseBooking: (id: string, token: string) =>
     publicSend<OnlineBooking>(`/api/v1/public/bookings/${encodeURIComponent(id)}/release`, 'POST', {}, { 'X-Booking-Token': token }),
 

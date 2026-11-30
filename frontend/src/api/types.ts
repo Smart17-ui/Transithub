@@ -463,4 +463,14 @@ export type OnlineBooking = {
   tripId: string; companyName: string; routeName: string; fromStop: string; toStop: string; departsAt: string; arrivesAt: string
   seats: { seatNumber: number; name: string; type: 'ADULT' | 'CHILD'; price: number }[]
   total: number; heldUntil: string; contactPhone: string; version: number
+  /** Once paid. */
+  tickets: IssuedTicket[]
+  /** Before paying: a paid booking with the same phone on the same trip (R3-11). */
+  paidBookingOnSameTrip: string | null
+}
+export type IssuedTicket = { reference: string; seatNumber: number; name: string; type: 'ADULT' | 'CHILD'; status: string }
+/** What the link in the passenger's SMS shows (AC-R3-TKT-01). */
+export type TicketSet = {
+  bookingReference: string; status: string; companyName: string; routeName: string; fromStop: string; toStop: string
+  departsAt: string; arrivesAt: string; busRegistration: string | null; tickets: IssuedTicket[]
 }

@@ -29,6 +29,7 @@ import com.transithub.shared.id.UuidV7;
 import com.transithub.shared.notification.NotificationOutbox;
 import com.transithub.shared.payment.MobileMoneyCollections;
 import com.transithub.shared.payment.MobileMoneyCollections.Network;
+import com.transithub.shared.storage.SecretSealer;
 
 /**
  * Release 3 step 3d: paying for an online booking and issuing its tickets (spec §5.3,
@@ -65,11 +66,12 @@ class OnlinePaymentService {
     private final TripDirectory trips;
     private final AuditRecorder audit;
     private final NotificationOutbox outbox;
+    private final SecretSealer sealer;
     private final Clock clock;
 
     OnlinePaymentService(JdbcClient jdbc, ObjectProvider<MobileMoneyCollections> providers, OnlineBookingService bookings,
                          SalesService sales, RefundService refunds, OnlineSalesDirectory online, TripDirectory trips,
-                         AuditRecorder audit, NotificationOutbox outbox, Clock clock) {
+                         AuditRecorder audit, NotificationOutbox outbox, SecretSealer sealer, Clock clock) {
         this.jdbc = jdbc;
         this.providers = providers;
         this.bookings = bookings;
@@ -79,6 +81,7 @@ class OnlinePaymentService {
         this.trips = trips;
         this.audit = audit;
         this.outbox = outbox;
+        this.sealer = sealer;
         this.clock = clock;
     }
 
@@ -270,8 +273,21 @@ class OnlinePaymentService {
                     null, new SalesService.IssueOverride(null, null, 0,
                             new SalesService.OnlineIssue(b.id(), x.price(), commission)));
         }
-        jdbc.sql("UPDATE booking SET status = 'PAID', closed_at = :now, version = version + 1 WHERE id = :id")
-                .param("now", now()).param("id", b.id()).update();
+        // One SMS for the booking, with a link that can only show the tickets (AC-R3-TKT-01).
+        String link = OnlineBookingService.newToken();
+        jdbc.sql("""
+                UPDATE booking SET status = 'PAID', closed_at = :now, ticket_link_hash = :hash, version = version + 1
+                 WHERE id = :id
+                """).param("now", now()).param("hash", OnlineBookingService.sha256(link)).param("id", b.id()).update();
+        TripDirectory.TripStop boards = trip.stopAt(b.from()).orElseThrow();
+        outbox.enqueue("booking:" + b.id(), "booking.paid", Map.of(
+                "reference", reference(b.id()),
+                "company", companyName(b.companyId()),
+                "from", boards.name(),
+                "to", trip.stopAt(b.to()).orElseThrow().name(),
+                "departsAt", trip.departureAt().plus(Duration.ofMinutes(boards.minutesFromStart())).toString(),
+                "seats", passengers.size(),
+                "sealedToken", sealer.seal(link)), b.companyId());
         if (!changed.isEmpty()) {
             outbox.enqueue("booking:" + b.id(), "booking.seats-changed",
                     Map.of("reference", reference(b.id()), "changes", String.join(", ", changed)), b.companyId());
@@ -324,6 +340,11 @@ class OnlinePaymentService {
                         rs.getString("contact_phone"), rs.getLong("total_ngwee"), rs.getString("status"),
                         rs.getTimestamp("held_until").toInstant()))
                 .optional().orElseThrow(OnlineBookingService.BookingNotFoundException::new);
+    }
+
+    private String companyName(UUID companyId) {
+        return jdbc.sql("SELECT coalesce(nullif(trim(trading_name), ''), legal_name) FROM companies WHERE id = :id")
+                .param("id", companyId).query(String.class).single();
     }
 
     private String reference(UUID bookingId) {
