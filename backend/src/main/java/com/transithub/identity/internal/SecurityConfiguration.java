@@ -57,9 +57,11 @@ class SecurityConfiguration {
                         // Online booking without an account (Release 3 §5.2-5.3): a booking is reached only
                         // with its secret access token, which the passenger's browser sends in a header.
                         .requestMatchers(HttpMethod.GET, "/api/v1/public/trips/*/seats", "/api/v1/public/bookings/*",
-                                "/api/v1/public/tickets/*").permitAll()
+                                "/api/v1/public/tickets/*", "/api/v1/public/manage/booking").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/public/bookings", "/api/v1/public/bookings/*/release",
-                                "/api/v1/public/bookings/*/payment", "/api/v1/public/bookings/*/check").permitAll()
+                                "/api/v1/public/bookings/*/payment", "/api/v1/public/bookings/*/check",
+                                "/api/v1/public/manage/code", "/api/v1/public/manage/session",
+                                "/api/v1/public/manage/tickets/*/cancellation", "/api/v1/public/manage/tickets/*/name").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .jwt(Customizer.withDefaults())

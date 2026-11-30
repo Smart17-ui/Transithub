@@ -95,6 +95,12 @@ final class NotificationMessages {
                     hello + text(p, "companyName") + " has added a payout account for online ticket sales. Check that it is in "
                             + "the company's or a director's name and verify or reject it: " + app + "/payout-accounts" + signOff,
                     "TransitHub: payout account to verify for " + text(p, "companyName") + ".");
+            case "booking.code" -> new Message(
+                    "Your TransitHub code",
+                    hello + "Your TransitHub code: " + token + " (booking " + reference + "). It works for "
+                            + text(p, "minutes") + " minutes. Never share it: TransitHub staff will never ask for it." + signOff,
+                    "Your TransitHub code: " + token + " (booking " + reference + "). Valid " + text(p, "minutes")
+                            + " minutes. Never share it.");
             case "booking.paid" -> {
                 // No names or phone numbers in the message: the link shows the tickets (BP-03 L).
                 String link = app + "/t/" + token;

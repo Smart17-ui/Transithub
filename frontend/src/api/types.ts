@@ -474,3 +474,13 @@ export type TicketSet = {
   bookingReference: string; status: string; companyName: string; routeName: string; fromStop: string; toStop: string
   departsAt: string; arrivesAt: string; busRegistration: string | null; tickets: IssuedTicket[]
 }
+
+/** Release 3 §5.4: a booking opened with its SMS code. */
+export type ManagedTicket = {
+  reference: string; seatNumber: number; name: string; type: 'ADULT' | 'CHILD'; status: string; price: number
+  refundIfCancelled: number | null; canCancel: boolean; canChangeName: boolean; refundStatus: string | null
+}
+export type ManagedBooking = {
+  reference: string; companyName: string; routeName: string; fromStop: string; toStop: string; departsAt: string
+  changesUntil: string; requiresPassengerId: boolean; tickets: ManagedTicket[]
+}

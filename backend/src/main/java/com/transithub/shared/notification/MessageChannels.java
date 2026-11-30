@@ -57,7 +57,7 @@ public class MessageChannels {
      * ({@code transithub.notifications.log-sms-links: true}).
      */
     static String hideSecrets(String text) {
-        return text.replaceAll("(/t/|token=)[A-Za-z0-9_-]+", "$1[hidden]");
+        return text.replaceAll("(/t/|token=)[A-Za-z0-9_-]+", "$1[hidden]").replaceAll("(code: )\\d{4,8}", "$1[hidden]");
     }
 
     /** +260971234567 becomes +260*****4567: enough to tell numbers apart in a log, no more. */

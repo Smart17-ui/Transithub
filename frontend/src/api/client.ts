@@ -2,7 +2,7 @@ import type {
   CompanyStaffMember, Overview, ActivityFeed, SalesReport, Refund, ShiftReview, Fare, RefundPolicy, SalesShift, SeatMap, Ticket, SaleInput, Timetable, TripSummary, NetworkStop, NetworkRoute, BusType, Bus, TicketOffice,
   DraftSnapshot, QuarantinedItem, SyncConflict, StaffUser, Application, ApplicationSummary, AssessmentOutcome, AuditPage, Company, CompanyDetails, Declaration, DecisionSummary, DuplicateFlag, Enquiry, EnquiryPage, EvidenceType, Me, NewEnquiry,
   Registration, RegistrationList, RegistrationStatus, RegistryResult, RegistrySource, RepresentativeInput, StaffMember,
-  VerificationSummary, OnlineSalesSettings, PayoutAccount, PayoutMethod, PayoutReview, CommissionRate, TripOffer, PublicSeatMap, HoldPassenger, OnlineBooking, TicketSet,
+  VerificationSummary, OnlineSalesSettings, PayoutAccount, PayoutMethod, PayoutReview, CommissionRate, TripOffer, PublicSeatMap, HoldPassenger, OnlineBooking, TicketSet, ManagedBooking,
 } from './types'
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL || ''
@@ -229,6 +229,15 @@ export const api = {
     publicSend<OnlineBooking>(`/api/v1/public/bookings/${encodeURIComponent(id)}/payment`, 'POST', { network, payerPhone }, { 'X-Booking-Token': token }),
   checkBooking: (id: string, token: string) =>
     publicSend<OnlineBooking>(`/api/v1/public/bookings/${encodeURIComponent(id)}/check`, 'POST', {}, { 'X-Booking-Token': token }),
+  manageCode: (reference: string, phone: string) =>
+    publicSend<{ message: string }>('/api/v1/public/manage/code', 'POST', { reference, phone }),
+  manageSession: (reference: string, phone: string, code: string) =>
+    publicSend<{ token: string; expiresAt: string }>('/api/v1/public/manage/session', 'POST', { reference, phone, code }),
+  managedBooking: (session: string) => publicGet<ManagedBooking>('/api/v1/public/manage/booking', { 'X-Manage-Token': session }),
+  manageCancel: (session: string, ticketReference: string) =>
+    publicSend<ManagedBooking>(`/api/v1/public/manage/tickets/${encodeURIComponent(ticketReference)}/cancellation`, 'POST', {}, { 'X-Manage-Token': session }),
+  manageName: (session: string, ticketReference: string, name: string, idNumber: string | null) =>
+    publicSend<ManagedBooking>(`/api/v1/public/manage/tickets/${encodeURIComponent(ticketReference)}/name`, 'POST', { name, idNumber }, { 'X-Manage-Token': session }),
   ticketsByLink: (link: string) => publicGet<TicketSet>(`/api/v1/public/tickets/${encodeURIComponent(link)}`),
   releaseBooking: (id: string, token: string) =>
     publicSend<OnlineBooking>(`/api/v1/public/bookings/${encodeURIComponent(id)}/release`, 'POST', {}, { 'X-Booking-Token': token }),
