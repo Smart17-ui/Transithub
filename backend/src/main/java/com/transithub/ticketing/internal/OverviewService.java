@@ -39,6 +39,7 @@ class OverviewService {
                     int tripsCancelled, int seatsSoldToday, int seatsToday, int ticketsSoldToday,
                     @Nullable BigDecimal cashToday, @Nullable BigDecimal mobileMoneyToday, int refundsToApprove,
                     int refundsToPay, int cashUpsToCheck, int shiftsOpen, int passengersToResolve,
+                    int shiftsOverdue, int departuresNotRecorded,
                     List<Departure> nextDepartures, List<Day> lastSevenDays) {
     }
 
@@ -93,6 +94,10 @@ class OverviewService {
         int toPay = count("SELECT count(*) FROM refund WHERE status = 'APPROVED'");
         int cashUps = count("SELECT count(*) FROM sales_shift WHERE status = 'CLOSING'");
         int open = count("SELECT count(*) FROM sales_shift WHERE status = 'OPEN'");
+        int overdue = count("SELECT count(*) FROM sales_shift WHERE status = 'OPEN' AND opened_at < now() - interval '12 hours'");
+        int notRecorded = count("""
+                SELECT count(*) FROM trip WHERE departure_recorded_by_system AND departed_at > now() - interval '24 hours'
+                """);
         int toResolve = count("""
                 SELECT count(*) FROM ticket k JOIN trip t ON t.id = k.trip_id WHERE k.status = 'ISSUED' AND t.status = 'CANCELLED'
                 """);
@@ -123,7 +128,8 @@ class OverviewService {
 
         return new Overview(today, company.name(), company.code(), trips.total(), trips.departed(), trips.cancelled(),
                 trips.sold(), trips.seats(), sales.tickets(), money ? Kwacha.of(sales.cash()) : null,
-                money ? Kwacha.of(sales.mobile()) : null, toApprove, toPay, cashUps, open, toResolve, next, week);
+                money ? Kwacha.of(sales.mobile()) : null, toApprove, toPay, cashUps, open, toResolve, overdue, notRecorded,
+                next, week);
     }
 
     private int count(String sql) {

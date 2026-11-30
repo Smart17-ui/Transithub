@@ -735,7 +735,9 @@ html:root[data-mantine-color-scheme='dark'] .ws-nav { background: #0B1222; borde
 
 /* Find a bus (Release 3 §5.2) */
 .bus-search { border: 1px solid var(--line); background: var(--paper); box-shadow: var(--shadow); }
-.bus-offer { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) auto; gap: 24px; align-items: center; }
+.bus-offer { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 24px; align-items: center; }
+.bus-offer-head { grid-column: 1 / -1; display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  padding-bottom: 10px; border-bottom: 1px solid var(--mantine-color-default-border); }
 .bus-offer-times { display: grid; grid-template-columns: auto 1fr auto; gap: 16px; align-items: center; }
 .bus-offer-line { position: relative; text-align: center; padding-bottom: 6px; border-bottom: 2px dashed var(--line); }
 .bus-offer-buy { display: grid; justify-items: end; gap: 4px; }
@@ -743,3 +745,9 @@ html:root[data-mantine-color-scheme='dark'] .ws-nav { background: #0B1222; borde
   .bus-offer { grid-template-columns: 1fr; }
   .bus-offer-buy { justify-items: start; }
 }
+
+/* Notifications inbox (WS-1) */
+.notification-row { padding: 8px 6px; border-radius: 10px; border-bottom: 1px solid var(--mantine-color-default-border); }
+.notification-row:last-child { border-bottom: 0; }
+.notification-row:hover { background: color-mix(in srgb, var(--mantine-color-teal-5) 6%, transparent); }
+.notification-unread { background: color-mix(in srgb, var(--mantine-color-teal-5) 9%, transparent); }

@@ -56,8 +56,11 @@ class RefundService {
     private final FareService fares;
     private final SalesService sales;
 
+    private final StaffAlerts alerts;
+
     RefundService(JdbcClient jdbc, Authorization authorization, AuditRecorder audit, TripDirectory trips,
-                  FareService fares, SalesService sales) {
+                  FareService fares, SalesService sales, StaffAlerts alerts) {
+        this.alerts = alerts;
         this.jdbc = jdbc;
         this.authorization = authorization;
         this.audit = audit;
@@ -132,6 +135,8 @@ class RefundService {
                     .param("basis", companyCancelled ? "TRIP_CANCELLED" : "POLICY").param("me", actor)
                     .param("now", sales.now()).update();
             refund = refund(refundId);
+            alerts.waitingFor(companyId, Permission.REFUND_APPROVE, "alert.refund-to-approve",
+                    Map.of("reference", ticket.reference(), "amount", Kwacha.of(amount).toPlainString()));
         }
         audit.record("ticket.cancelled", "Ticket", ticketId, companyId, reason.strip(),
                 Map.of("refundDue", Kwacha.of(amount).toPlainString(), "tripCancelledByCompany", companyCancelled));
@@ -150,6 +155,9 @@ class RefundService {
                 VALUES (:id, :c, :booking, :amount, 'LATE_PAYMENT', :by, :now)
                 """).param("id", id).param("c", companyId).param("booking", bookingId).param("amount", amountNgwee)
                 .param("by", SalesService.ONLINE_SELLER).param("now", sales.now()).update();
+        alerts.waitingFor(companyId, Permission.REFUND_APPROVE, "alert.refund-to-approve",
+                Map.of("reference", jdbc.sql("SELECT reference FROM booking WHERE id = :b").param("b", bookingId)
+                        .query(String.class).single(), "amount", Kwacha.of(amountNgwee).toPlainString()));
         audit.record("refund.requested", "Refund", id, companyId, "Paid after the seats were released; the bus is full",
                 Map.of("bookingId", bookingId.toString(), "amount", Kwacha.of(amountNgwee).toPlainString()));
         return refund(id);

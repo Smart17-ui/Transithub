@@ -251,6 +251,16 @@ class TicketingController {
         return counter.shifts(status);
     }
 
+    record OnBehalfRequest(@NotNull Long version, @NotNull @jakarta.validation.constraints.DecimalMin("0") BigDecimal declaredCash,
+                           @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 2000) String reason) {
+    }
+
+    /** R2-14: a supervisor closes an absent agent's shift with the cash they counted. */
+    @PostMapping("/shifts/{id}/closing-on-behalf")
+    CounterCloseService.ShiftReview closeOnBehalf(@PathVariable UUID id, @Valid @RequestBody OnBehalfRequest r) {
+        return counter.closeOnBehalf(id, r.version(), r.declaredCash(), r.reason());
+    }
+
     @PostMapping("/shifts/{id}/confirmation")
     CounterCloseService.ShiftReview confirm(@PathVariable UUID id, @Valid @RequestBody ConfirmRequest r) {
         return counter.confirm(id, r.version(), r.differenceReason());

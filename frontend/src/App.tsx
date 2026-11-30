@@ -27,6 +27,7 @@ import { CommissionRatesPage, OnlineSalesPage, PayoutAccountsPage } from './page
 import { FindBusPage } from './pages/FindBusPage'
 import { BookingPage, BookTripPage, TicketLinkPage } from './pages/BookingPages'
 import { ManageBookingPage } from './pages/ManageBookingPage'
+import { ProfilePage, SettingsPage } from './pages/AccountPages'
 import { NetworkPage } from './pages/NetworkPage'
 import { TripsPage } from './pages/TripsPage'
 import { ReportsPage } from './pages/ReportsPage'
@@ -125,6 +126,8 @@ function App() {
             <Route path="/tickets" element={signedIn(user && <TicketsPage token={user.access_token} />)} />
             <Route path="/reports" element={signedIn(user && <ReportsPage token={user.access_token} />)} />
             <Route path="/notifications" element={signedIn(user && <NotificationsPage token={user.access_token} />)} />
+            <Route path="/profile" element={signedIn(user && <ProfilePage token={user.access_token} />)} />
+            <Route path="/settings" element={signedIn(user && <SettingsPage token={user.access_token} onSignOut={signOut} />)} />
             <Route path="/trips" element={signedIn(user && <TripsPage token={user.access_token} />)} />
             <Route path="/network" element={signedIn(user && <NetworkPage token={user.access_token} />)} />
             <Route path="/company/staff" element={signedIn(user && <CompanyStaffPage token={user.access_token} />)} />
@@ -205,6 +208,7 @@ function workspaceTitle(pathname: string): string | undefined {
     '/fares': 'Fares and refunds', '/boarding': 'Boarding', '/supervisor': 'Refunds and cash-ups', '/sync': 'Offline sync',
     '/invitation': 'Your invitation', '/tickets': 'Tickets sold', '/reports': 'Reports', '/notifications': 'Notifications',
     '/online-sales': 'Online sales', '/payout-accounts': 'Payout accounts', '/commission-rates': 'Commission rates',
+    '/profile': 'Your profile', '/settings': 'Settings',
   } as Record<string, string>)[pathname]
 }
 

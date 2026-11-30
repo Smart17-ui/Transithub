@@ -56,11 +56,11 @@ class TripService {
     record TripSummary(UUID id, UUID routeId, String routeName, LocalDate serviceDate, Instant departureAt,
                        String status, String busTypeName, int seatCount, @Nullable UUID busId,
                        @Nullable String busRegistration, boolean extra, @Nullable String cancelReason, long version,
-                       int ticketsSold) {
+                       int ticketsSold, boolean departureRecordedBySystem) {
 
         TripSummary withTicketsSold(int sold) {
             return new TripSummary(id, routeId, routeName, serviceDate, departureAt, status, busTypeName, seatCount, busId,
-                    busRegistration, extra, cancelReason, version, sold);
+                    busRegistration, extra, cancelReason, version, sold, departureRecordedBySystem);
         }
     }
 
@@ -196,7 +196,7 @@ class TripService {
         List<TripSummary> found = jdbc.sql("""
                 SELECT t.id, t.route_id, r.name AS route_name, t.service_date, t.departure_at, t.status,
                        bt.name AS type_name, bt.seat_count, t.bus_id, b.registration_number, t.timetable_id,
-                       t.cancel_reason, t.version
+                       t.cancel_reason, t.version, t.departure_recorded_by_system
                   FROM trip t JOIN route r ON r.id = t.route_id JOIN bus_type bt ON bt.id = t.bus_type_id
                   LEFT JOIN bus b ON b.id = t.bus_id
                  WHERE t.service_date BETWEEN :from AND :to
@@ -208,7 +208,8 @@ class TripService {
                         rs.getString("route_name"), rs.getObject("service_date", LocalDate.class),
                         rs.getTimestamp("departure_at").toInstant(), rs.getString("status"), rs.getString("type_name"),
                         rs.getInt("seat_count"), rs.getObject("bus_id", UUID.class), rs.getString("registration_number"),
-                        rs.getObject("timetable_id") == null, rs.getString("cancel_reason"), rs.getLong("version"), 0))
+                        rs.getObject("timetable_id") == null, rs.getString("cancel_reason"), rs.getLong("version"), 0,
+                        rs.getBoolean("departure_recorded_by_system")))
                 .list();
         java.util.Map<UUID, Integer> sold = new java.util.HashMap<>();
         List<UUID> ids = found.stream().map(TripSummary::id).toList();
@@ -300,6 +301,35 @@ class TripService {
         tickets.forEach(t -> t.tripDeparted(tripId));
         audit.record("trip.departed", "Trip", tripId, companyId, null, null);
         return trip(tripId);
+    }
+
+    /**
+     * R2-13: trips still Scheduled {@code afterMinutes} after their departure time are marked
+     * Departed by TransitHub, as if the conductor had pressed Depart: passengers not boarded
+     * become no-shows. The trip records that the conductor didn't record it. Runs in the
+     * company's scope, as the system (no signed-in user).
+     */
+    int departForgottenTrips(UUID companyId, int afterMinutes) {
+        List<UUID> due = jdbc.sql("""
+                SELECT id FROM trip WHERE status = 'SCHEDULED' AND departure_at <= :cutoff ORDER BY departure_at
+                """).param("cutoff", java.sql.Timestamp.from(clock.instant().minus(java.time.Duration.ofMinutes(afterMinutes))))
+                .query(UUID.class).list();
+        int departed = 0;
+        for (UUID tripId : due) {
+            lockTrip(tripId);
+            int updated = jdbc.sql("""
+                    UPDATE trip SET status = 'DEPARTED', departed_at = :now, departure_recorded_by_system = true,
+                           updated_at = :now, version = version + 1
+                     WHERE id = :id AND status = 'SCHEDULED'
+                    """).param("now", now()).param("id", tripId).update();
+            if (updated == 1) {
+                tickets.forEach(t -> t.tripDeparted(tripId));
+                audit.record("trip.departed-automatically", "Trip", tripId, companyId,
+                        "Departure not recorded by the conductor", Map.of("afterMinutes", afterMinutes));
+                departed++;
+            }
+        }
+        return departed;
     }
 
     // --- helpers ---------------------------------------------------------------

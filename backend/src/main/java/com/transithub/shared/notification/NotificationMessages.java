@@ -95,6 +95,16 @@ final class NotificationMessages {
                     hello + text(p, "companyName") + " has added a payout account for online ticket sales. Check that it is in "
                             + "the company's or a director's name and verify or reject it: " + app + "/payout-accounts" + signOff,
                     "TransitHub: payout account to verify for " + text(p, "companyName") + ".");
+            case "alert.refund-to-approve" -> new Message(
+                    "A refund is waiting for your approval",
+                    hello + "A refund of K" + text(p, "amount") + " (" + reference + ") is waiting for a supervisor's approval.\n\n"
+                            + "Open Refunds and cash-ups: " + app + "/supervisor" + signOff,
+                    "TransitHub: a K" + text(p, "amount") + " refund is waiting for approval.");
+            case "alert.cashup-to-check" -> new Message(
+                    "A cash-up is waiting to be checked",
+                    hello + "An agent at " + text(p, "office") + " has closed their shift. Their cash is waiting to be checked.\n\n"
+                            + "Open Refunds and cash-ups: " + app + "/supervisor" + signOff,
+                    "TransitHub: a cash-up at " + text(p, "office") + " is waiting to be checked.");
             case "booking.code" -> new Message(
                     "Your TransitHub code",
                     hello + "Your TransitHub code: " + token + " (booking " + reference + "). It works for "

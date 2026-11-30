@@ -167,9 +167,19 @@ class SalesService {
      * every sale and payment on the shift, and nothing lands on a shift after it has closed.
      */
     Optional<Shift> lockOpenShift(boolean forClosing) {
-        return jdbc.sql("SELECT id FROM sales_shift WHERE agent_user_id = :me AND status = 'OPEN' "
+        Optional<Shift> shift = jdbc.sql("SELECT id FROM sales_shift WHERE agent_user_id = :me AND status = 'OPEN' "
                         + (forClosing ? "FOR UPDATE" : "FOR SHARE"))
                 .param("me", me()).query(UUID.class).optional().flatMap(this::shift);
+        // R2-14: Monday's drawer is counted before Tuesday's sales start, so two days never mix.
+        if (!forClosing && shift.isPresent()) {
+            java.time.LocalDate opened = shift.get().openedAt().atZone(ZAMBIA).toLocalDate();
+            if (opened.isBefore(java.time.LocalDate.now(clock.withZone(ZAMBIA)))) {
+                throw new TicketingRuleException("Your shift from " + opened.format(
+                        java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH))
+                        + " is still open. Close it and count your drawer first, then start today's shift.");
+            }
+        }
+        return shift;
     }
 
     /**
@@ -357,7 +367,9 @@ class SalesService {
                        fs.name AS from_stop, ts.name AS to_stop, frs.minutes_from_start AS from_minutes,
                        t.seat_number, t.passenger_name, t.passenger_phone, t.passenger_id_number, t.passenger_type,
                        t.price_ngwee, t.payment_method, t.payment_reference, t.manual_receipt_number, t.sold_at,
-                       u.display_name AS sold_by, o.name AS office, c.legal_name, c.company_code,
+                       u.display_name AS sold_by,
+                       coalesce(o.name, CASE WHEN t.channel = 'ONLINE' THEN 'Online (TransitHub)' END) AS office,
+                       c.legal_name, c.company_code,
                        b.registration_number, t.cancel_reason, t.version, t.sold_by AS sold_by_id, s.office_id
                   FROM ticket t
                   JOIN trip tr ON tr.id = t.trip_id

@@ -6,7 +6,7 @@ import { Link, NavLink as RouterNavLink, useLocation } from 'react-router'
 import {
   IconBuildingCommunity, IconBus, IconCalendarTime, IconChevronDown, IconCloudUpload, IconCoin, IconFileText, IconInbox,
   IconLayoutDashboard, IconLogout, IconMessages, IconMoon, IconRoute, IconShieldCheck, IconSun, IconTicket, IconUsers,
-  IconUsersGroup, IconChartBar, IconBell, IconReceipt, IconWorldWww, IconBuildingBank, IconPercentage, type Icon,
+  IconUsersGroup, IconChartBar, IconBell, IconReceipt, IconWorldWww, IconBuildingBank, IconPercentage, IconUser, IconSettings, type Icon,
 } from '@tabler/icons-react'
 import { api } from '../api/client'
 import { Logo } from '../brand/Logo'
@@ -34,7 +34,7 @@ export function useWorkspaceNav(token: string): Group[] {
       { to: '/counter', label: 'Counter', icon: IconTicket, show: can('ticket.sell') },
       { to: '/tickets', label: can('sales.view') ? 'Tickets sold' : 'My sales', icon: IconReceipt, show: can('sales.view') || can('ticket.sell') },
       { to: '/boarding', label: 'Boarding', icon: IconBus, show: can('boarding.manage') },
-      { to: '/supervisor', label: 'Refunds and cash-ups', icon: IconShieldCheck, show: can('refund.approve') || can('shift.confirm') },
+      { to: '/supervisor', label: 'Refunds and cash-ups', icon: IconShieldCheck, show: can('refund.approve') || can('shift.confirm') || can('company-user.manage') },
     ] },
     { title: 'Operations', items: [
       { to: '/trips', label: 'Timetable and trips', icon: IconCalendarTime, show: company },
@@ -160,6 +160,9 @@ function UserMenu({ token, userName, onSignOut }: { token: string; userName: str
       </Menu.Target>
       <Menu.Dropdown>
         <Menu.Label>{role}</Menu.Label>
+        <Menu.Item leftSection={<IconUser size={16} />} component={Link} to="/profile">Your profile</Menu.Item>
+        <Menu.Item leftSection={<IconSettings size={16} />} component={Link} to="/settings">Settings</Menu.Item>
+        <Menu.Divider />
         <Menu.Item leftSection={colorScheme === 'dark' ? <IconSun size={16} /> : <IconMoon size={16} />} onClick={toggleColorScheme}>
           {colorScheme === 'dark' ? 'Light mode' : 'Dark mode'}
         </Menu.Item>

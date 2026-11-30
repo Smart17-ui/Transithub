@@ -319,6 +319,7 @@ export type TripSummary = {
   id: string; routeId: string; routeName: string; serviceDate: string; departureAt: string; status: 'SCHEDULED' | 'DEPARTED' | 'COMPLETED' | 'CANCELLED'
   busTypeName: string; seatCount: number; busId: string | null; busRegistration: string | null; extra: boolean
   cancelReason: string | null; version: number; ticketsSold: number
+  /** R2-13: marked departed by TransitHub because the conductor didn't. */ departureRecordedBySystem: boolean
 }
 
 export type Fare = { fromPosition: number; toPosition: number; passengerType: 'ADULT' | 'CHILD'; amount: number; validFrom: string }
@@ -360,18 +361,23 @@ export type ShiftReview = {
   declaredCash: number | null; difference: number | null
   mobilePayments: { ticketReference: string; method: string; reference: string; amount: number }[]
   differenceReason: string | null; confirmedBy: string | null; version: number
+  /** R2-14: open more than 12 hours; closed by a supervisor for an absent agent. */
+  overdue: boolean; closedOnBehalfBy: string | null; closedOnBehalfReason: string | null
 }
 
 export type Overview = {
   date: string; companyName: string; companyCode: string; tripsToday: number; tripsDeparted: number; tripsCancelled: number
   seatsSoldToday: number; seatsToday: number; ticketsSoldToday: number; cashToday: number | null; mobileMoneyToday: number | null
   refundsToApprove: number; refundsToPay: number; cashUpsToCheck: number; shiftsOpen: number; passengersToResolve: number
+  /** R2-14, R2-13 */ shiftsOverdue: number; departuresNotRecorded: number
   nextDepartures: { tripId: string; routeName: string; departureAt: string; busRegistration: string | null; sold: number; seats: number }[]
   lastSevenDays: { date: string; tickets: number; takings: number | null }[]
 }
 
 export type ActivityFeed = {
-  events: { id: string; at: string; action: string; actor: string; entityType: string; entityId: string; reason: string | null; details: string | null }[]
+  events: { id: string; at: string; action: string; category: string; actor: string; entityType: string; entityId: string; reason: string | null; details: string | null; read: boolean }[]
+  /** How many of these this person hasn't read (WS-1). */
+  unread: number
   messages: { id: string; createdAt: string; template: string; recipient: string; channel: 'SMS' | 'Email'; status: 'SENT' | 'QUEUED' | 'RETRYING'; sentAt: string | null; attempts: number; error: string | null }[]
 }
 export type SalesReport = {
@@ -494,3 +500,11 @@ export type ManagedBooking = {
   reference: string; companyName: string; routeName: string; fromStop: string; toStop: string; departsAt: string
   changesUntil: string; requiresPassengerId: boolean; tickets: ManagedTicket[]
 }
+
+/** WS-2: the signed-in person's own profile. */
+export type Profile = {
+  userId: string; displayName: string; email: string | null; phone: string | null
+  roles: { role: string; companyName: string | null }[]; memberSince: string
+}
+/** WS-3: the signed-in person's own settings. */
+export type MySettings = { hiddenCategories: string[]; emailAlerts: boolean; categories: string[] }

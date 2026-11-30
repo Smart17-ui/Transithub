@@ -55,6 +55,21 @@ public class FakeIdentityProviderAdmin implements IdentityProviderAdmin {
         setupEmailsSentTo.add(subject);
     }
 
+    public final List<String> signedOutEverywhere = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    @Override
+    public void updateName(String subject, String firstName, String lastName) {
+        ProviderUser u = bySubject.get(subject);
+        if (u != null) {
+            bySubject.put(subject, new ProviderUser(u.subject(), u.email(), firstName, lastName, u.enabled()));
+        }
+    }
+
+    @Override
+    public void signOutEverywhere(String subject) {
+        signedOutEverywhere.add(subject);
+    }
+
     @Override
     public void setEnabled(String subject, boolean enabled) {
         ProviderUser u = bySubject.get(subject);

@@ -136,9 +136,13 @@ function Trips({ token, manage }: { token: string; manage: boolean }) {
                   <LoadBar sold={t.ticketsSold} seats={t.seatCount} />
                 </Table.Td>
                 <Table.Td>
-                  <Badge variant="light" color={t.status === 'CANCELLED' ? 'red' : t.status === 'SCHEDULED' ? 'blue' : 'gray'}>
-                    {t.status === 'SCHEDULED' ? 'Scheduled' : t.status === 'CANCELLED' ? 'Cancelled' : t.status === 'DEPARTED' ? 'Departed' : 'Completed'}
-                  </Badge>
+                  {t.status === 'SCHEDULED' && new Date(t.departureAt) <= new Date()
+                    ? <><Badge variant="light" color="orange">Departure time passed</Badge>
+                        <Text size="xs" c="dimmed">The conductor hasn't marked it departed yet; TransitHub does it 2 hours after departure.</Text></>
+                    : <Badge variant="light" color={t.status === 'CANCELLED' ? 'red' : t.status === 'SCHEDULED' ? 'blue' : 'gray'}>
+                        {t.status === 'SCHEDULED' ? 'Scheduled' : t.status === 'CANCELLED' ? 'Cancelled' : t.status === 'DEPARTED' ? 'Departed' : 'Completed'}
+                      </Badge>}
+                  {t.departureRecordedBySystem && <Text size="xs" c="orange">Departure not recorded by the conductor</Text>}
                   {t.cancelReason && <Text size="xs" c="dimmed">{t.cancelReason}</Text>}
                 </Table.Td>
                 <Table.Td ta="right">{manage && t.status === 'SCHEDULED' &&

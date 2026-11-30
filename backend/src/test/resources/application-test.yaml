@@ -37,6 +37,8 @@ transithub:
   trips:
     # Tests create trips through the service.
     generation-enabled: false
+    # Tests mark forgotten departures through the service.
+    auto-depart-enabled: false
   marketplace:
     # Tests publish the marketplace themselves; all requests share one address.
     publishing-enabled: false

@@ -146,3 +146,9 @@ All build steps 2a–2h are in place; 271 backend tests green, including `Releas
 - **2g** Cash-up and back-capture: blind count declared by the agent, expected = cash sales − cash refunds, MoMo references listed for the supervisor, confirmation by another person with a reason for any difference; manual receipts entered on the shift (a seat sold meanwhile is refused, so the agent picks another). Screen: *Supervisor*.
 
 Known limits to revisit: back-capture only for trips not yet departed; refund "basis" for a moved ticket follows its new trip; SMS sending waits for a cleared Zambian provider (#3).
+
+## 9. Amendments after the Release 3 walkthrough (30 November 2026)
+
+- **R2-13 Departure not recorded.** Two hours after departure time, a trip still *Scheduled* is marked *Departed* by TransitHub: tickets not boarded become no-shows (as when the conductor presses Depart), the trip carries the note "departure not recorded by the conductor", and the Operations Manager sees it. Before that, the conductor can still board late passengers and press Depart. Sales and cancellations already stop at departure time.
+- **R2-14 Shift not closed.** An agent can't sell, pay refunds or back-capture on a shift opened on an earlier day (Zambia time). They must close it first by counting the drawer. Shifts open for more than 12 hours show as *overdue* on the supervisor's desk and the Overview. A Ticket Supervisor may close an absent agent's shift on their behalf: the supervisor counts and declares the cash and gives a reason. This is recorded, can't be done on the supervisor's own shift. The cash-up is then confirmed by **someone other than the supervisor who counted it**: another Ticket Supervisor, or the Company Administrator (product owner, 30 November 2026), so a company with only one supervisor isn't stuck.
+

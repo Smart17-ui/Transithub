@@ -36,6 +36,12 @@ public interface IdentityProviderAdmin {
     /** Emails the person a link to choose a password, confirm their email and set up an authenticator. */
     void sendSetupEmail(String subject);
 
+    /** The person's own name changed in their profile (WS-2): the sign-in service shows the same name. */
+    void updateName(String subject, String firstName, String lastName);
+
+    /** Ends every sign-in session of the person, on every device (WS-3, "sign out everywhere"). */
+    void signOutEverywhere(String subject);
+
     /** A disabled account cannot sign in at all. */
     void setEnabled(String subject, boolean enabled);
 

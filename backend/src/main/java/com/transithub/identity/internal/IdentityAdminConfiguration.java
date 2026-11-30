@@ -80,5 +80,15 @@ class IdentityAdminConfiguration {
         public void deleteUser(String subject) {
             throw missing();
         }
+
+        @Override
+        public void updateName(String subject, String firstName, String lastName) {
+            throw missing();
+        }
+
+        @Override
+        public void signOutEverywhere(String subject) {
+            throw missing();
+        }
     }
 }

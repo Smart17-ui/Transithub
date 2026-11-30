@@ -2,7 +2,7 @@ import type {
   CompanyStaffMember, Overview, ActivityFeed, SalesReport, Refund, ShiftReview, Fare, RefundPolicy, SalesShift, SeatMap, Ticket, SaleInput, Timetable, TripSummary, NetworkStop, NetworkRoute, BusType, Bus, TicketOffice,
   DraftSnapshot, QuarantinedItem, SyncConflict, StaffUser, Application, ApplicationSummary, AssessmentOutcome, AuditPage, Company, CompanyDetails, Declaration, DecisionSummary, DuplicateFlag, Enquiry, EnquiryPage, EvidenceType, Me, NewEnquiry,
   Registration, RegistrationList, RegistrationStatus, RegistryResult, RegistrySource, RepresentativeInput, StaffMember,
-  VerificationSummary, OnlineSalesSettings, PayoutAccount, PayoutMethod, PayoutReview, CommissionRate, TripOffer, PublicSeatMap, HoldPassenger, OnlineBooking, TicketSet, ManagedBooking, CommissionStatement, CommissionCompanyRow,
+  VerificationSummary, OnlineSalesSettings, PayoutAccount, PayoutMethod, PayoutReview, CommissionRate, TripOffer, PublicSeatMap, HoldPassenger, OnlineBooking, TicketSet, ManagedBooking, CommissionStatement, CommissionCompanyRow, Profile, MySettings,
 } from './types'
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL || ''
@@ -361,7 +361,18 @@ export const api = {
 
   overview: (token: string) => request<Overview>('/api/v1/ticketing/overview', token),
   report: (token: string, from: string, to: string) => request<SalesReport>(`/api/v1/ticketing/reports?${new URLSearchParams({ from, to })}`, token),
+  profile: (token: string) => request<Profile>('/api/v1/me/profile', token),
+  updateProfile: (token: string, body: { displayName: string; phone: string | null }) =>
+    request<Profile>('/api/v1/me/profile', token, { method: 'PUT', body: JSON.stringify(body) }),
+  mySettings: (token: string) => request<MySettings>('/api/v1/me/settings', token),
+  updateMySettings: (token: string, body: { hiddenCategories: string[]; emailAlerts: boolean }) =>
+    request<MySettings>('/api/v1/me/settings', token, { method: 'PUT', body: JSON.stringify(body) }),
+  signOutEverywhere: (token: string) => send('/api/v1/me/sign-out-everywhere', token, { method: 'POST' }),
   activity: (token: string, limit = 40) => request<ActivityFeed>(`/api/v1/activity?limit=${limit}`, token),
+  markActivityRead: (token: string, id: string) => send(`/api/v1/activity/${encodeURIComponent(id)}/read`, token, { method: 'POST' }),
+  markAllActivityRead: (token: string) => send('/api/v1/activity/read-all', token, { method: 'POST' }),
+  /** Removes it from this person's list only; the audit trail keeps it. */
+  dismissActivity: (token: string, id: string) => send(`/api/v1/activity/${encodeURIComponent(id)}/dismissal`, token, { method: 'POST' }),
 
   // Refunds, boarding and cash-up (Release 2 §5.6-5.8)
   refundQuote: (token: string, ticketId: string) => request<{ amount: number }>(`/api/v1/ticketing/tickets/${encodeURIComponent(ticketId)}/refund-quote`, token),
@@ -378,6 +389,8 @@ export const api = {
   board: (token: string, ticketId: string) => post<Ticket>(`/api/v1/ticketing/tickets/${encodeURIComponent(ticketId)}/boarding`, token, {}),
   departTrip: (token: string, tripId: string) => post<TripSummary>(`/api/v1/trips/${encodeURIComponent(tripId)}/departure`, token, {}),
   closeShift: (token: string, declaredCash: number) => post<ShiftReview>('/api/v1/ticketing/shifts/current/closing', token, { declaredCash }),
+  closeShiftOnBehalf: (token: string, id: string, version: number, declaredCash: number, reason: string) =>
+    post<ShiftReview>(`/api/v1/ticketing/shifts/${encodeURIComponent(id)}/closing-on-behalf`, token, { version, declaredCash, reason }),
   shifts: (token: string, status: string) => request<ShiftReview[]>(`/api/v1/ticketing/shifts?status=${status}`, token),
   confirmShift: (token: string, id: string, version: number, differenceReason: string | null) =>
     post<ShiftReview>(`/api/v1/ticketing/shifts/${encodeURIComponent(id)}/confirmation`, token, { version, differenceReason }),

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Alert, Badge, Button, Group, Paper, Stack, Table, Text, Textarea } from '@mantine/core'
+import { Alert, Badge, Button, Group, Modal, NumberInput, Paper, Stack, Table, Text, Textarea } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { PageHeader } from '../components/PageHeader'
 import { IconShieldCheck } from '@tabler/icons-react'
@@ -14,13 +14,16 @@ import { kwacha, timeOf } from './CounterPage'
  */
 export function SupervisorPage({ token }: { token: string }) {
   const { can, me } = useMe(token)
-  if (!can('refund.approve') && !can('shift.confirm')) return <Alert color="red">This page is for ticket supervisors.</Alert>
+  // The Company Administrator confirms cash-ups a supervisor counted for an absent agent (R2-14).
+  const admin = can('company-user.manage')
+  if (!can('refund.approve') && !can('shift.confirm') && !admin) return <Alert color="red">This page is for ticket supervisors.</Alert>
   return (
     <Stack gap="lg">
       <PageHeader icon={IconShieldCheck} section="Ticket office" title="Refunds and cash-ups"
         description="Approve refunds your agents ask for, and check each agent’s cash when they close their shift. Never your own." />
+      {can('shift.confirm') && <OverdueShifts token={token} />}
       {can('refund.approve') && <Refunds token={token} myName={me?.displayName ?? null} />}
-      {can('shift.confirm') && <CashUps token={token} />}
+      {(can('shift.confirm') || admin) && <CashUps token={token} onlyOnBehalf={!can('shift.confirm')} />}
     </Stack>
   )
 }
@@ -65,9 +68,50 @@ function Refunds({ token, myName }: { token: string; myName: string | null }) {
   )
 }
 
-function CashUps({ token }: { token: string }) {
+/** R2-14: shifts still open after 12 hours; a supervisor can close one for an absent agent. */
+function OverdueShifts({ token }: { token: string }) {
   const qc = useQueryClient()
-  const shifts = useQuery({ queryKey: ['shifts', 'CLOSING'], queryFn: () => api.shifts(token, 'CLOSING') })
+  const overdue = useQuery({ queryKey: ['shifts', 'OVERDUE'], queryFn: () => api.shifts(token, 'OVERDUE') })
+  const [closing, setClosing] = useState<ShiftReview | null>(null)
+  const [cash, setCash] = useState<number | ''>('')
+  const [reason, setReason] = useState('')
+  const close = useMutation({
+    mutationFn: () => api.closeShiftOnBehalf(token, closing!.id, closing!.version, Number(cash), reason.trim()),
+    onSuccess: () => { setClosing(null); setCash(''); setReason(''); qc.invalidateQueries({ queryKey: ['shifts'] }); qc.invalidateQueries({ queryKey: ['overview'] }) },
+  })
+  if (!overdue.data?.length) return null
+  return (
+    <Paper className="panel" radius="lg" p="lg">
+      <Group gap="xs" mb="xs"><Text fw={700}>Shifts still open</Text><Badge color="orange" variant="light">{overdue.data.length}</Badge></Group>
+      <Text size="sm" c="dimmed" mb="sm">Open more than 12 hours. The agent must close and count their drawer before selling again. If they're away, count the drawer and close it for them.</Text>
+      <Stack gap="xs">
+        {overdue.data.map((s) => (
+          <Group key={s.id} justify="space-between" wrap="wrap">
+            <Text size="sm"><b>{s.agent}</b> · {s.officeName} · opened {new Date(s.openedAt).toLocaleString('en-GB', { timeZone: 'Africa/Lusaka', weekday: 'short', hour: '2-digit', minute: '2-digit' })} · expected cash {kwacha(s.expectedCash)}</Text>
+            <Button size="xs" variant="light" color="orange" radius="xl" onClick={() => setClosing(s)}>Close for {s.agent.split(' ')[0]}</Button>
+          </Group>
+        ))}
+      </Stack>
+      <Modal opened={!!closing} onClose={() => setClosing(null)} centered radius="lg" title={<Text fw={700}>Close {closing?.agent}'s shift</Text>}>
+        <Stack gap="sm">
+          <Text size="sm">Count the cash in the drawer, ideally with a colleague. Someone else (another supervisor or the Company Administrator) then confirms it.</Text>
+          <NumberInput label="Cash counted (K)" min={0} decimalScale={2} value={cash} onChange={(v) => setCash(v === '' ? '' : Number(v))} />
+          <Textarea label="Why are you closing it for them?" placeholder="e.g. Joseph is off sick; counted with the office manager" value={reason}
+            onChange={(e) => setReason(e.currentTarget.value)} autosize minRows={2} />
+          {close.error && <ApiError error={close.error} />}
+          <Button color="orange" radius="xl" disabled={cash === '' || !reason.trim()} loading={close.isPending} onClick={() => close.mutate()}>Close shift</Button>
+        </Stack>
+      </Modal>
+    </Paper>
+  )
+}
+
+function CashUps({ token, onlyOnBehalf }: { token: string; onlyOnBehalf: boolean }) {
+  const qc = useQueryClient()
+  const shifts = useQuery({
+    queryKey: ['shifts', 'CLOSING'], queryFn: () => api.shifts(token, 'CLOSING'),
+    select: (list) => onlyOnBehalf ? list.filter((s) => s.closedOnBehalfBy) : list,
+  })
   const recent = useQuery({ queryKey: ['shifts', 'CLOSED'], queryFn: () => api.shifts(token, 'CLOSED') })
   return (
     <Paper className="panel" radius="lg" p="lg">
@@ -105,11 +149,12 @@ function CashUp({ token, shift, onDone }: { token: string; shift: ShiftReview; o
       <Group justify="space-between" wrap="wrap" align="flex-start">
         <div>
           <Text fw={700}>{shift.agent} · {shift.officeName}</Text>
+          {shift.closedOnBehalfBy && <Text size="xs" c="orange">Closed for the agent by {shift.closedOnBehalfBy}: {shift.closedOnBehalfReason}</Text>}
           <Text size="xs" c="dimmed">From {timeOf(shift.openedAt)} to {shift.declaredAt ? timeOf(shift.declaredAt) : '—'} · {shift.ticketsSold} tickets{shift.manualReceipts ? ` (${shift.manualReceipts} from manual receipts)` : ''}</Text>
         </div>
         <Stack gap={2} align="flex-end">
           <Text size="sm">Cash sales {kwacha(shift.cashSales)} − cash refunds {kwacha(shift.cashRefunds)} = expected <b>{kwacha(shift.expectedCash)}</b></Text>
-          <Text size="sm">Counted by the agent <b>{kwacha(shift.declaredCash ?? 0)}</b></Text>
+          <Text size="sm">Counted by {shift.closedOnBehalfBy ?? 'the agent'} <b>{kwacha(shift.declaredCash ?? 0)}</b></Text>
           <Badge color={differs ? 'red' : 'green'} variant="light">{differs ? `${(shift.difference ?? 0) > 0 ? 'Over' : 'Short'} by ${kwacha(Math.abs(shift.difference ?? 0))}` : 'Cash matches'}</Badge>
         </Stack>
       </Group>

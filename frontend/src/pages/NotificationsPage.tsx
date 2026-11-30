@@ -1,10 +1,13 @@
-import { Alert, Badge, Group, Paper, Stack, Table, Tabs, Text } from '@mantine/core'
+import { useState } from 'react'
+import { Alert, Anchor, Badge, Button, Group, Paper, SegmentedControl, Stack, Table, Tabs, Text } from '@mantine/core'
 import { useQuery } from '@tanstack/react-query'
-import { IconBell, IconMail, IconMessage } from '@tabler/icons-react'
+import { Link } from 'react-router'
+import { IconBell, IconChecks, IconMail, IconMessage, IconSettings } from '@tabler/icons-react'
 import { api } from '../api/client'
 import { ApiError, useMe } from '../components/common'
+import { NotificationRow, useNotificationActions } from '../components/NotificationList'
 import { PageHeader } from '../components/PageHeader'
-import { ago, messageLabel, sentence } from '../lib/activity'
+import { ago, messageLabel } from '../lib/activity'
 
 /**
  * The notifications centre: everything that happened in the company (or on the platform,
@@ -20,6 +23,9 @@ export function NotificationsPage({ token }: { token: string }) {
   const { can } = useMe(token)
   const allowed = can('audit.view') || can('sales.view')
   const feed = useQuery({ queryKey: ['activity', 200], queryFn: () => api.activity(token, 200), enabled: allowed, refetchInterval: 30_000 })
+  const { readAll } = useNotificationActions(token)
+  const [show, setShow] = useState<'all' | 'unread'>('all')
+  const events = (feed.data?.events ?? []).filter((e) => show === 'all' || !e.read)
   if (!allowed) return <Alert color="red" title="Managers only">The activity record is for managers, supervisors and TransitHub's auditors.</Alert>
   return (
     <Stack gap="lg">
@@ -28,25 +34,28 @@ export function NotificationsPage({ token }: { token: string }) {
       {feed.error && <ApiError error={feed.error} />}
       <Tabs defaultValue="activity" radius="md" keepMounted={false}>
         <Tabs.List mb="md">
-          <Tabs.Tab value="activity" leftSection={<IconBell size={16} />}>Activity</Tabs.Tab>
+          <Tabs.Tab value="activity" leftSection={<IconBell size={16} />}>
+            Activity {!!feed.data?.unread && <Badge size="xs" color="red" ml={4}>{feed.data.unread}</Badge>}
+          </Tabs.Tab>
           <Tabs.Tab value="messages" leftSection={<IconMessage size={16} />}>
             Messages sent {feed.data && <Badge size="xs" variant="light" ml={4}>{feed.data.messages.length}</Badge>}
           </Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="activity">
           <Paper className="panel" radius="lg" p="lg">
+            <Group justify="space-between" mb="sm" wrap="wrap">
+              <SegmentedControl size="xs" value={show} onChange={(v) => setShow(v as 'all' | 'unread')}
+                data={[{ value: 'all', label: 'All' }, { value: 'unread', label: `Unread${feed.data?.unread ? ` (${feed.data.unread})` : ''}` }]} />
+              <Group gap="xs">
+                <Button size="xs" variant="light" color="teal" radius="xl" leftSection={<IconChecks size={14} />}
+                  disabled={!feed.data?.unread} loading={readAll.isPending} onClick={() => readAll.mutate()}>Mark all as read</Button>
+                <Anchor component={Link} to="/settings" size="xs"><IconSettings size={12} /> Choose what you see</Anchor>
+              </Group>
+            </Group>
+            <Text size="xs" c="dimmed" mb="xs">What others did; your own actions are in the audit trail. Click a notification to open it. Deleting removes it from your list only.</Text>
             <Stack gap={0}>
-              {feed.data?.events.map((e) => {
-                const s = sentence(e)
-                return (
-                  <Group key={e.id} className="feed-row" wrap="nowrap" align="flex-start">
-                    <span className={`feed-dot feed-${s.tone}`} />
-                    <Text size="sm" style={{ flex: 1 }}>{s.text}</Text>
-                    <Text size="xs" c="dimmed" style={{ whiteSpace: 'nowrap' }} title={new Date(e.at).toLocaleString('en-GB', { timeZone: 'Africa/Lusaka' })}>{ago(e.at)}</Text>
-                  </Group>
-                )
-              })}
-              {feed.data?.events.length === 0 && <Text size="sm" c="dimmed">Nothing has happened yet.</Text>}
+              {events.map((e) => <NotificationRow key={e.id} token={token} event={e} />)}
+              {feed.data && events.length === 0 && <Text size="sm" c="dimmed">{show === 'unread' ? "You're all caught up." : 'Nothing has happened yet.'}</Text>}
             </Stack>
           </Paper>
         </Tabs.Panel>

@@ -89,6 +89,10 @@ function Offer({ offer: o }: { offer: TripOffer }) {
   const minutes = Math.round((new Date(o.arrivesAt).getTime() - new Date(o.departsAt).getTime()) / 60_000)
   return (
     <Paper className="panel bus-offer" radius="lg" p="lg">
+      <div className="bus-offer-head">
+        <Group gap={8} wrap="nowrap"><IconBus size={20} /><Text fw={800} size="lg">{o.companyName}</Text></Group>
+        <Text size="xs" c="dimmed">{o.routeName}</Text>
+      </div>
       <div className="bus-offer-times">
         <div>
           <Text fw={800} size="xl">{timeOf(o.departsAt)}</Text>
@@ -99,10 +103,6 @@ function Offer({ offer: o }: { offer: TripOffer }) {
           <Text fw={800} size="xl">{timeOf(o.arrivesAt)}</Text>
           <Text size="sm">{o.toStop}</Text>
         </div>
-      </div>
-      <div className="bus-offer-company">
-        <Group gap={6}><IconBus size={16} /><Text fw={700}>{o.companyName}</Text></Group>
-        <Text size="xs" c="dimmed">{o.routeName}</Text>
       </div>
       <div className="bus-offer-buy">
         <Text fw={800} size="xl">{kwacha(o.adultFare)}</Text>

@@ -141,6 +141,23 @@ class KeycloakIdentityProviderAdmin implements IdentityProviderAdmin {
     }
 
     @Override
+    public void updateName(String subject, String firstName, String lastName) {
+        Map<String, Object> user = fullUser(subject);
+        user.put("firstName", firstName);
+        user.put("lastName", lastName);
+        putUser(subject, user);
+    }
+
+    @Override
+    public void signOutEverywhere(String subject) {
+        call(() -> http.post()
+                .uri(users().pathSegment(subject, "logout").build().toUri())
+                .headers(h -> h.setBearerAuth(token()))
+                .retrieve()
+                .toBodilessEntity());
+    }
+
+    @Override
     public void deleteUser(String subject) {
         try {
             call(() -> http.delete()

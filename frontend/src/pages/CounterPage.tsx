@@ -85,7 +85,13 @@ function Sell({ token }: { token: string }) {
               </Group>
             </UnstyledButton>
           ))}
-          {trips.data && sellable.length === 0 && <Text size="sm" c="dimmed">No trips left to sell on this day.</Text>}
+          {trips.data && sellable.length === 0 && (
+            <Text size="sm" c="dimmed">
+              {trips.data.length === 0 ? 'No buses run on this day.'
+                : day === zambiaToday() ? "Today's buses have all left or been cancelled. Choose another day with the date above."
+                : 'No buses left to sell on this day.'}
+            </Text>
+          )}
         </Stack>
       </Paper>
       <div style={{ gridColumn: 'span 2' }}>
