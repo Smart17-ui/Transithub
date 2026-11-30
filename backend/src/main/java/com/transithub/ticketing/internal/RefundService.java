@@ -76,7 +76,30 @@ class RefundService {
 
     Cancelled cancel(UUID ticketId, long version, String reason) {
         UUID companyId = authorization.requireInCompany(Permission.TICKET_CANCEL);
-        SalesService.Ticket ticket = sales.ticket(ticketId).orElseThrow(() -> new TicketingRuleException("Unknown ticket."));
+        return cancel(companyId, ticketId, version, reason, sales.me());
+    }
+
+    /**
+     * R3-6: the passenger cancels an online ticket themselves (after the SMS code). The same
+     * rules and refund policy as at the counter; the refund still needs a supervisor's OK and
+     * goes back only to the number that paid (R3-14). Recorded as done by "TransitHub online".
+     */
+    Cancelled cancelByPassenger(UUID companyId, UUID ticketId, long version) {
+        return cancel(companyId, ticketId, version, "Cancelled online by the passenger", SalesService.ONLINE_SELLER);
+    }
+
+    /** What the passenger would get back now, for the passenger's own page (no staff sign-in). */
+    BigDecimal quoteForPassenger(UUID ticketId) {
+        return Kwacha.of(due(ticketOf(ticketId)));
+    }
+
+    private SalesService.Ticket ticketOf(UUID ticketId) {
+        return sales.find("t.id = :key", ticketId).stream().findFirst()
+                .orElseThrow(() -> new TicketingRuleException("Unknown ticket."));
+    }
+
+    private Cancelled cancel(UUID companyId, UUID ticketId, long version, String reason, UUID actor) {
+        SalesService.Ticket ticket = ticketOf(ticketId);
         if (!"ISSUED".equals(ticket.status())) {
             throw new TicketingRuleException("Only a ticket that hasn't been used, moved or cancelled can be cancelled.");
         }
@@ -93,7 +116,7 @@ class RefundService {
                        version = version + 1
                  WHERE id = :id AND version = :version AND status = 'ISSUED'
                 """)
-                .param("now", sales.now()).param("me", sales.me()).param("reason", reason.strip()).param("id", ticketId)
+                .param("now", sales.now()).param("me", actor).param("reason", reason.strip()).param("id", ticketId)
                 .param("version", version).update();
         if (updated == 0) {
             throw new OptimisticLockingFailureException("Ticket changed by someone else.");
@@ -106,13 +129,13 @@ class RefundService {
                     VALUES (:id, :c, :ticket, :amount, :basis, :me, :now)
                     """)
                     .param("id", refundId).param("c", companyId).param("ticket", ticketId).param("amount", amount)
-                    .param("basis", companyCancelled ? "TRIP_CANCELLED" : "POLICY").param("me", sales.me())
+                    .param("basis", companyCancelled ? "TRIP_CANCELLED" : "POLICY").param("me", actor)
                     .param("now", sales.now()).update();
             refund = refund(refundId);
         }
         audit.record("ticket.cancelled", "Ticket", ticketId, companyId, reason.strip(),
                 Map.of("refundDue", Kwacha.of(amount).toPlainString(), "tripCancelledByCompany", companyCancelled));
-        return new Cancelled(sales.ticket(ticketId).orElseThrow(), refund);
+        return new Cancelled(ticketOf(ticketId), refund);
     }
 
     /**

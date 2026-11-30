@@ -13,6 +13,8 @@ class SmsLogSecretsTest {
                 .isEqualTo("Tickets: https://transithub.zm/t/[hidden] Show them when boarding.");
         assertThat(MessageChannels.hideSecrets("Open https://transithub.zm/invitation?token=xyz_123-AB"))
                 .isEqualTo("Open https://transithub.zm/invitation?token=[hidden]");
+        assertThat(MessageChannels.hideSecrets("Your TransitHub code: 048213 (booking BK7Q2M). Valid 10 minutes."))
+                .isEqualTo("Your TransitHub code: [hidden] (booking BK7Q2M). Valid 10 minutes.");
         assertThat(MessageChannels.hideSecrets("Your seat is 14.")).isEqualTo("Your seat is 14.");
     }
 }

@@ -212,6 +212,7 @@ function BookingSummary({ b, token, onRelease, releasing, onChanged }: {
               </Group>
             ))}
             <Text size="sm">We've sent a link to your tickets by SMS to {b.contactPhone}. Show the tickets, or this booking reference, when you board.</Text>
+            <Text size="sm">Need to change a name or cancel? <Link to="/manage-booking">Manage your booking</Link> with reference {b.reference}.</Text>
           </Stack>
         )}
         {b.status === 'REFUND_DUE' && (

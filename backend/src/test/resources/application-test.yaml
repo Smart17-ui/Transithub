@@ -46,6 +46,8 @@ transithub:
     expiry-enabled: false
     lookups-per-minute: 100000
     holds-per-ten-minutes: 100000
+    codes-per-ten-minutes: 100000
+    code-attempts-per-ten-minutes: 100000
   accounts:
     # Tests call the account clean-up directly.
     cleanup-enabled: false

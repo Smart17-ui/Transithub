@@ -57,6 +57,12 @@ public class OnlineSalesDirectory {
                 .optional();
     }
 
+    /** When the company's online sales close before departure (R3-5), whether or not it is listed now. */
+    public int cutoffMinutes(UUID companyId) {
+        return jdbc.sql("SELECT cutoff_minutes FROM company_online_sales WHERE company_id = :c").param("c", companyId)
+                .query(Integer.class).optional().orElse(60);
+    }
+
     /** TransitHub's commission rate for the company now (R3-9), whether or not it is listed. */
     public BigDecimal commissionRate(UUID companyId) {
         return jdbc.sql("SELECT rate_percent FROM company_commission_rate WHERE company_id = :c").param("c", companyId)
