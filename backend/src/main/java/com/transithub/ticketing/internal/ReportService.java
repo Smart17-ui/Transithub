@@ -46,8 +46,13 @@ class ReportService {
     record AgentRow(String agent, int shifts, int tickets, BigDecimal takings, BigDecimal cashDifference) {
     }
 
+    /** AC-R3-RPT-01: counter and online sales side by side; online also with TransitHub's commission. */
+    record ChannelRow(String channel, int tickets, BigDecimal takings, BigDecimal commission) {
+    }
+
     record Report(LocalDate from, LocalDate to, Totals totals, List<DayRow> byDay, List<RouteRow> byRoute,
-                  List<NamedRow> byOffice, List<AgentRow> byAgent, List<NamedRow> byPayment, List<JourneyRow> topJourneys) {
+                  List<NamedRow> byOffice, List<AgentRow> byAgent, List<NamedRow> byPayment, List<JourneyRow> topJourneys,
+                  List<ChannelRow> byChannel) {
     }
 
     private final JdbcClient jdbc;
@@ -145,9 +150,10 @@ class ReportService {
                         Kwacha.of(rs.getLong("takings")), rs.getInt("seats_sold"), rs.getInt("seats_offered"))).list();
 
         List<NamedRow> byOffice = jdbc.sql("""
-                SELECT coalesce(o.name, 'Moved / other') AS name, count(*) AS tickets, coalesce(sum(k.price_ngwee), 0) AS takings
+                SELECT coalesce(o.name, CASE WHEN k.channel = 'ONLINE' THEN 'Online (TransitHub)' ELSE 'Moved / other' END) AS name,
+                       count(*) AS tickets, coalesce(sum(k.price_ngwee), 0) AS takings
                   FROM ticket k LEFT JOIN sales_shift s ON s.id = k.shift_id LEFT JOIN ticket_office o ON o.id = s.office_id
-                 WHERE %s GROUP BY o.name ORDER BY takings DESC
+                 WHERE %s GROUP BY 1 ORDER BY takings DESC
                 """.formatted(sold)).param("start", start).param("end", end)
                 .query((rs, n) -> new NamedRow(rs.getString("name"), rs.getInt("tickets"), Kwacha.of(rs.getLong("takings")))).list();
 
@@ -179,6 +185,14 @@ class ReportService {
                 .query((rs, n) -> new JourneyRow(rs.getString("from_stop"), rs.getString("to_stop"), rs.getInt("tickets"),
                         Kwacha.of(rs.getLong("takings")))).list();
 
-        return new Report(from, to, totals, byDay, byRoute, byOffice, byAgent, byPayment, journeys);
+        List<ChannelRow> byChannel = jdbc.sql("""
+                SELECT k.channel, count(*) AS tickets, coalesce(sum(k.price_ngwee), 0) AS takings,
+                       coalesce(sum(k.commission_ngwee), 0) AS commission
+                  FROM ticket k WHERE %s GROUP BY k.channel ORDER BY k.channel
+                """.formatted(sold)).param("start", start).param("end", end)
+                .query((rs, n) -> new ChannelRow(rs.getString("channel"), rs.getInt("tickets"), Kwacha.of(rs.getLong("takings")),
+                        Kwacha.of(rs.getLong("commission")))).list();
+
+        return new Report(from, to, totals, byDay, byRoute, byOffice, byAgent, byPayment, journeys, byChannel);
     }
 }

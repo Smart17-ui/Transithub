@@ -8,6 +8,7 @@ import { api } from '../api/client'
 import type { OnlineSalesSettings, PayoutAccount, PayoutMethod } from '../api/types'
 import { ApiError, useMe } from '../components/common'
 import { PageHeader } from '../components/PageHeader'
+import { kwacha } from '../lib/ticketing'
 
 /**
  * Release 3 §5.1: what a company needs before its trips are sold online. The Company
@@ -233,6 +234,42 @@ export function CommissionRatesPage({ token }: { token: string }) {
           </Table>
         </Table.ScrollContainer>
       </Paper>
+      <Statements token={token} />
     </Stack>
+  )
+}
+
+/** What each company owes TransitHub for a month (R3-7): the same figures the company sees. */
+function Statements({ token }: { token: string }) {
+  const [month, setMonth] = useState(() => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lusaka' }).format(new Date()).slice(0, 7))
+  const rows = useQuery({ queryKey: ['commission-statements', month], queryFn: () => api.commissionStatements(token, month) })
+  const total = (rows.data ?? []).reduce((sum, r) => sum + r.totals.netDue, 0)
+  return (
+    <Paper className="panel" radius="lg" p="lg">
+      <Group justify="space-between" mb="sm" wrap="wrap">
+        <div><Text fw={700}>Monthly statements</Text>
+          <Text size="sm" c="dimmed">Commission on online tickets, less reversals for refunds paid. Companies are invoiced for the net amount.</Text></div>
+        <TextInput type="month" value={month} onChange={(e) => e.currentTarget.value && setMonth(e.currentTarget.value)} />
+      </Group>
+      {rows.error && <ApiError error={rows.error} />}
+      <Table.ScrollContainer minWidth={640}>
+        <Table verticalSpacing={6}>
+          <Table.Thead><Table.Tr><Table.Th>Company</Table.Th><Table.Th>Online tickets</Table.Th><Table.Th>Takings</Table.Th>
+            <Table.Th>Commission</Table.Th><Table.Th>Reversed</Table.Th><Table.Th>Due</Table.Th></Table.Tr></Table.Thead>
+          <Table.Tbody>
+            {rows.data?.map((r) => (
+              <Table.Tr key={r.companyId}>
+                <Table.Td><Text fw={600}>{r.companyName}</Text><Text size="xs" c="dimmed">{r.companyCode}</Text></Table.Td>
+                <Table.Td>{r.totals.onlineTickets}</Table.Td><Table.Td>{kwacha(r.totals.onlineTakings)}</Table.Td>
+                <Table.Td>{kwacha(r.totals.commission)}</Table.Td><Table.Td>{kwacha(r.totals.reversed)}</Table.Td>
+                <Table.Td><Text fw={700}>{kwacha(r.totals.netDue)}</Text></Table.Td>
+              </Table.Tr>
+            ))}
+            {rows.data?.length === 0 && <Table.Tr><Table.Td colSpan={6}><Text c="dimmed" size="sm">No online sales this month.</Text></Table.Td></Table.Tr>}
+          </Table.Tbody>
+        </Table>
+      </Table.ScrollContainer>
+      {!!rows.data?.length && <Text mt="sm" fw={700}>Total due to TransitHub: {kwacha(total)}</Text>}
+    </Paper>
   )
 }
