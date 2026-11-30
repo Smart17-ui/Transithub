@@ -51,8 +51,27 @@ public class Authorization {
     }
 
     /** The identity provider's subject of the verified token, even for users not yet known to TransitHub. */
+    /**
+     * Release 2: the permission must hold inside the user's own company. Returns that
+     * company, which every company-owned record is then written to (row-level security
+     * refuses any other).
+     */
+    public UUID requireInCompany(Permission permission) {
+        require(permission);
+        TenantScope scope = TenantContext.current();
+        if (scope.kind() != TenantScope.Kind.COMPANY || scope.companyId() == null) {
+            throw new AccessDeniedException("This is done from within a company.");
+        }
+        return scope.companyId();
+    }
+
     public Optional<String> currentSubject() {
         return principals.currentSubject();
+    }
+
+    /** True if the signed-in user holds any role (staff, or a company role). */
+    public boolean holdsAnyRole() {
+        return principals.current().map(p -> !p.assignments().isEmpty()).orElse(false);
     }
 
     /** The signed-in TransitHub user, if any. */

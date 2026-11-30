@@ -226,3 +226,21 @@ The applicant portal moves from "later" into Release 1. It replaces the interim 
 Still to build for self-service: answering information requests in the account (SS-8), director signing links (SS-4, needs #13), approval making the applicant Company Administrator (SS-2) with the authenticator step (SS-6), and the applicant screens (step 6).
 
 **Build progress (28 November 2026, step 6).** Applicant screens: the account home starts an application or continues the open one (earlier ones listed); "My application" (`/application/:id`) shows the stage in plain words with a four-step progress bar, the checklist, company details, directors and owners (add, edit, remove, sign on screen), documents (upload, download, remove), the history, and Submit, Make changes (take back) and Withdraw with confirmations; a decline shows its reasons and the appeal deadline. The staff capture dialogs are reused through a per-application API base path, with applicant wording and no "declines to sign" option.
+
+**Build progress (28 November 2026, SS-2).** Approving a self-service application makes the applicant's own account the company's first **Company Administrator** and activates the company in the same transaction; no invitation is issued (staff-captured applications still get one). Audited as `company.activated`. `/api/v1/me` now lists the user's `companyIds`, and the Company Administrator's home shows the company, its TH-ZM code and status, with the company tools marked Coming soon. Test: `ApplicantApplicationIntegrationTest.onApprovalTheApplicantsOwnAccountBecomesCompanyAdministrator`.
+Still open for self-service: SS-6 (authenticator required once Company Administrator; needs the Keycloak admin integration of #4), SS-4 signing links (needs #13).
+
+**Build progress (28 November 2026, SS-8).** The applicant answers information requests in their account: "My application" shows what was asked and the reply-by date (never who asked), lets them add documents to the request and send an answer; checking then resumes and the assigned Compliance Officer is notified through the outbox. V17 lets the applicant scope read and answer requests on their own application only, and enqueue only that one notification, only to their application's assigned officer. Test: `theApplicantAnswersAnInformationRequestInTheirAccount`.
+
+## 10. Field devices (product owner, 28 November 2026)
+
+**FD-1.** Offline field capture runs on **Android phones and tablets** (Chrome, installable web app), including **officers' personal phones**. Tablets remain best for on-screen signatures; the app is built for both screen sizes.
+
+Because TransitHub does not control a personal phone, the app itself must protect the data:
+- offline drafts, document photos and signatures are stored **encrypted inside the app**, never in the phone's gallery, files or cloud backup;
+- an **app PIN** is required before offline drafts are shown;
+- a draft is **deleted from the phone once it has synced**;
+- when an officer's access is removed or their account disabled, the app **deletes all local TransitHub data** at its next connection;
+- drafts not synced within a set number of days are flagged to the supervisor.
+
+**Condition:** to be confirmed with the lawyer or ODPC (checklist #3) before go-live. The device trial (backlog #8) may use any Android phone with Chrome.

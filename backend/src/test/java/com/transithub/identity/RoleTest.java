@@ -39,11 +39,17 @@ class RoleTest {
         assertTrue(Role.VERIFICATION_OFFICER.grants(Permission.REGISTRATION_VERIFY));
         assertTrue(Role.VERIFICATION_OFFICER.grants(Permission.REGISTRATION_REQUEST_INFORMATION));
         assertTrue(Role.PLATFORM_ADMINISTRATOR.grants(Permission.ROLE_ASSIGN));
+        // Release 2 §3: refunds and cash-ups are approved by supervisors, never by the agents who sell.
+        assertTrue(Role.TICKET_AGENT.grants(Permission.TICKET_SELL));
+        assertTrue(!Role.TICKET_AGENT.grants(Permission.REFUND_APPROVE) && !Role.TICKET_AGENT.grants(Permission.SHIFT_CONFIRM));
+        assertTrue(Role.TICKET_SUPERVISOR.grants(Permission.REFUND_APPROVE));
+        assertTrue(Role.COMPANY_ADMINISTRATOR.grants(Permission.COMPANY_USER_MANAGE));
     }
 
     @Test
-    void onlyTheCompanyAdministratorIsCompanyScoped() {
-        assertEquals(EnumSet.of(Role.COMPANY_ADMINISTRATOR),
+    void companyRolesAreExactlyTheReleaseTwoTicketOfficeRoles() {
+        assertEquals(EnumSet.of(Role.COMPANY_ADMINISTRATOR, Role.OPERATIONS_MANAGER, Role.TICKET_AGENT,
+                        Role.TICKET_SUPERVISOR, Role.CONDUCTOR),
                 EnumSet.copyOf(java.util.Arrays.stream(Role.values())
                         .filter(role -> role.scopeType() == Role.ScopeType.COMPANY).toList()));
     }

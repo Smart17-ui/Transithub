@@ -12,3 +12,10 @@ spring:
     user: ${DB_MIGRATION_USERNAME:transithub_app}
     password: ${DB_PASSWORD}
     locations: classpath:db/migration
+
+transithub:
+  identity:
+    # LOCAL DEVELOPMENT ONLY: new staff and approved companies are not asked to set up an
+    # authenticator app, so testing is quicker. People who already have one keep it.
+    # Set TRANSITHUB_REQUIRE_AUTHENTICATOR=true to test two-step sign-in locally.
+    require-authenticator: ${TRANSITHUB_REQUIRE_AUTHENTICATOR:false}

@@ -1,5 +1,11 @@
 
 spring:
+  mail:
+    # Development: Mailpit on this computer. Production: a provider that satisfies the data-protection answers (#3).
+    host: ${SMTP_HOST:localhost}
+    port: ${SMTP_PORT:1025}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
   application:
     name: transithub-backend
 
@@ -27,6 +33,9 @@ server:
   port: 8080
 
 management:
+  health:
+    mail:
+      enabled: false           # an email outage must not mark the app DOWN; the outbox retries
   endpoints:
     web:
       exposure:
@@ -45,6 +54,37 @@ transithub:
       client-ids: ${OIDC_CLIENT_IDS:transithub-backoffice}
       # Optional; defaults to <issuer>/protocol/openid-connect/certs.
       jwk-set-uri: ${OIDC_JWK_SET_URI:}
+
+  identity:
+    admin:
+      # TransitHub's service account at the sign-in service, for staff management (#4)
+      # and the authenticator requirement (SS-6). Set up with
+      # scripts/keycloak/setup-dev-admin-api.ps1. Empty = not connected (503 on use).
+      client-id: ${TRANSITHUB_IDP_ADMIN_CLIENT_ID:transithub-admin-api}
+      client-secret: ${TRANSITHUB_IDP_ADMIN_CLIENT_SECRET:}
+      # Where the set-up email sends people once they are done.
+      app-client-id: ${TRANSITHUB_IDP_APP_CLIENT_ID:transithub-backoffice}
+      app-url: ${TRANSITHUB_APP_URL:http://localhost:5173/}
+    # Staff and company users sign in with an authenticator app (ADR-0017, SS-6).
+    # Only local development may turn this off (application-dev.yaml).
+    require-authenticator: ${TRANSITHUB_REQUIRE_AUTHENTICATOR:true}
+
+  notifications:
+    # Sends the outbox every 15 seconds (backlog #13). Email over SMTP (spring.mail below);
+    # SMS is only logged until a provider is chosen (#3).
+    dispatch-enabled: ${TRANSITHUB_NOTIFICATIONS_ENABLED:true}
+    from: ${TRANSITHUB_MAIL_FROM:TransitHub <no-reply@transithub.local>}
+    team:
+      support: ${TRANSITHUB_SUPPORT_EMAIL:support@transithub.local}
+
+  accounts:
+    # SS-16 (#18): daily at 02:30 Zambia time, warn unused applicant accounts at 75 days
+    # and close them at 90 days (at least 14 days after the warning).
+    cleanup-enabled: ${TRANSITHUB_ACCOUNT_CLEANUP_ENABLED:true}
+
+  trips:
+    # Release 2 (AC-R2-TRP-01): keep every company's trips 30 days ahead, nightly at 01:15 Zambia time.
+    generation-enabled: ${TRANSITHUB_TRIP_GENERATION_ENABLED:true}
 
   storage:
     # Encrypted file storage for evidence and signatures (R-17, ADR-0017).

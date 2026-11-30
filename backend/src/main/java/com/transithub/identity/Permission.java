@@ -35,7 +35,20 @@ public enum Permission {
     // Platform administration
     PLATFORM_USER_MANAGE("platform-user.manage"),
     ROLE_ASSIGN("role.assign"),
-    AUDIT_VIEW("audit.view");
+    AUDIT_VIEW("audit.view"),
+
+    // Release 2: a company's own staff and ticket office (company scope).
+    COMPANY_USER_MANAGE("company-user.manage"),
+    NETWORK_VIEW("network.view"),
+    NETWORK_MANAGE("network.manage"),
+    FARE_MANAGE("fare.manage"),
+    TRIP_MANAGE("trip.manage"),
+    TICKET_SELL("ticket.sell"),
+    TICKET_CANCEL("ticket.cancel"),
+    REFUND_APPROVE("refund.approve"),
+    SHIFT_CONFIRM("shift.confirm"),
+    SALES_VIEW("sales.view"),
+    BOARDING_MANAGE("boarding.manage");
 
     private final String code;
 

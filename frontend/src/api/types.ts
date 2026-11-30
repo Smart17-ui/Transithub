@@ -93,7 +93,20 @@ export type Registration = {
 /** A self-service application as its applicant sees it (Release 1 §9, SS-7). */
 export type Application = Omit<Registration, 'channel' | 'capturedBy' | 'contentRevision'> & {
   timeline: { status: RegistrationStatus; at: string; note: string | null }[]
+  informationRequests: ApplicantInformationRequest[]
   appealDeadline: string | null
+}
+
+/** SS-8: something TransitHub asked the applicant for, and their answer. */
+export type ApplicantInformationRequest = {
+  id: string
+  description: string
+  dueDate: string
+  requestedAt: string
+  status: 'OPEN' | 'ANSWERED'
+  response: string | null
+  respondedAt: string | null
+  documents: Evidence[]
 }
 
 export type ApplicationSummary = {
@@ -251,6 +264,8 @@ export type Me = {
   active: boolean
   roles: string[]
   permissions: string[]
+  /** Companies the user holds a role in (e.g. as Company Administrator). */
+  companyIds: string[]
   /** Set by the app, not the server: signed up, but the email address is not confirmed yet. */
   emailNotConfirmed?: boolean
 }
@@ -285,3 +300,120 @@ export type Enquiry = {
 }
 
 export type EnquiryPage = { items: Enquiry[]; total: number; limit: number; offset: number }
+
+/** A TransitHub staff member as Platform Administrators manage them (backlog #4). */
+export type NetworkStop = { id: string; name: string; town: string; active: boolean; version: number }
+export type NetworkRoute = {
+  id: string; name: string; active: boolean; requiresPassengerId: boolean; version: number
+  stops: { position: number; stopId: string; stopName: string; town: string; minutesFromStart: number }[]
+}
+export type BusType = { id: string; name: string; seatRows: number; seatColumns: string; seatCount: number; active: boolean }
+export type Bus = { id: string; registrationNumber: string; busTypeId: string; busTypeName: string; seatCount: number; active: boolean; version: number }
+export type TicketOffice = { id: string; name: string; stopId: string; stopName: string; active: boolean; version: number }
+
+export type Timetable = {
+  id: string; routeId: string; routeName: string; departureTime: string; days: string[]; busTypeId: string
+  busTypeName: string; validFrom: string; validUntil: string | null; active: boolean; version: number
+}
+export type TripSummary = {
+  id: string; routeId: string; routeName: string; serviceDate: string; departureAt: string; status: 'SCHEDULED' | 'DEPARTED' | 'COMPLETED' | 'CANCELLED'
+  busTypeName: string; seatCount: number; busId: string | null; busRegistration: string | null; extra: boolean
+  cancelReason: string | null; version: number; ticketsSold: number
+}
+
+export type Fare = { fromPosition: number; toPosition: number; passengerType: 'ADULT' | 'CHILD'; amount: number; validFrom: string }
+export type RefundPolicy = { bands: { hoursBefore: number; percent: number }[]; version: number }
+export type SalesShift = {
+  id: string; officeId: string; officeName: string; status: 'OPEN' | 'CLOSING' | 'CLOSED'; openedAt: string; ticketsSold: number
+  cashIn: number; cashOut: number; mobileMoney: number; version: number
+}
+export type SeatMap = {
+  tripId: string; routeName: string; departureAt: string; status: string; seatRows: number; seatColumns: string; seatCount: number
+  taken: number[]; stops: { position: number; stopId: string; name: string; town: string; minutesFromStart: number }[]
+  adultFare: number | null; childFare: number | null; requiresPassengerId: boolean
+}
+export type Ticket = {
+  id: string; reference: string; status: 'ISSUED' | 'BOARDED' | 'NO_SHOW' | 'CANCELLED' | 'MOVED'; tripId: string; routeName: string
+  tripDepartureAt: string; fromStop: string; toStop: string; departsFromStopAt: string; seatNumber: number; passengerName: string
+  passengerPhone: string | null; passengerIdNumber: string | null; passengerType: 'ADULT' | 'CHILD'; price: number
+  paymentMethod: string; paymentReference: string | null; manualReceiptNumber: string | null; soldAt: string; soldBy: string
+  officeName: string | null; companyName: string; companyCode: string; busRegistration: string | null; cancelReason: string | null
+  version: number; soldById: string | null; officeId: string | null
+}
+export type SaleInput = {
+  tripId: string; fromPosition: number; toPosition: number; seatNumber: number; passengerName: string
+  passengerPhone: string | null; passengerIdNumber: string | null; passengerType: 'ADULT' | 'CHILD'
+  paymentMethod: 'CASH' | 'MTN_MOMO' | 'AIRTEL_MONEY'; paymentReference: string | null
+}
+
+export type Refund = {
+  id: string; ticketId: string; ticketReference: string; passengerName: string; passengerPhone: string | null
+  amount: number; ticketPrice: number; basis: 'POLICY' | 'TRIP_CANCELLED'; status: 'REQUESTED' | 'APPROVED' | 'REFUSED' | 'PAID'
+  requestedBy: string; requestedAt: string; decidedBy: string | null; decisionNote: string | null
+  paidMethod: string | null; paidReference: string | null; version: number
+}
+export type ShiftReview = {
+  id: string; agent: string; officeName: string; status: 'OPEN' | 'CLOSING' | 'CLOSED'; openedAt: string; declaredAt: string | null
+  ticketsSold: number; manualReceipts: number; cashSales: number; cashRefunds: number; expectedCash: number
+  declaredCash: number | null; difference: number | null
+  mobilePayments: { ticketReference: string; method: string; reference: string; amount: number }[]
+  differenceReason: string | null; confirmedBy: string | null; version: number
+}
+
+export type Overview = {
+  date: string; companyName: string; companyCode: string; tripsToday: number; tripsDeparted: number; tripsCancelled: number
+  seatsSoldToday: number; seatsToday: number; ticketsSoldToday: number; cashToday: number | null; mobileMoneyToday: number | null
+  refundsToApprove: number; refundsToPay: number; cashUpsToCheck: number; shiftsOpen: number; passengersToResolve: number
+  nextDepartures: { tripId: string; routeName: string; departureAt: string; busRegistration: string | null; sold: number; seats: number }[]
+  lastSevenDays: { date: string; tickets: number; takings: number | null }[]
+}
+
+export type ActivityFeed = {
+  events: { id: string; at: string; action: string; actor: string; entityType: string; entityId: string; reason: string | null; details: string | null }[]
+  messages: { id: string; createdAt: string; template: string; recipient: string; channel: 'SMS' | 'Email'; status: 'SENT' | 'QUEUED' | 'RETRYING'; sentAt: string | null; attempts: number; error: string | null }[]
+}
+export type SalesReport = {
+  from: string; to: string
+  totals: { tickets: number; takings: number; cash: number; mobileMoney: number; refundsPaid: number; net: number; averageFare: number | null
+    trips: number; seatsSold: number; seatsOffered: number; boarded: number; noShows: number; cancelledTickets: number; tripsCancelled: number }
+  byDay: { date: string; tickets: number; takings: number }[]
+  byRoute: { route: string; trips: number; tickets: number; takings: number; seatsSold: number; seatsOffered: number }[]
+  byOffice: { name: string; tickets: number; takings: number }[]
+  byAgent: { agent: string; shifts: number; tickets: number; takings: number; cashDifference: number }[]
+  byPayment: { name: string; tickets: number; takings: number }[]
+  topJourneys: { from: string; to: string; tickets: number; takings: number }[]
+}
+
+export type CompanyStaffMember = {
+  id: string
+  displayName: string
+  email: string | null
+  status: string
+  roles: string[]
+  since: string | null
+}
+
+export type StaffUser = {
+  id: string
+  displayName: string
+  email: string | null
+  status: 'ACTIVE' | 'DISABLED'
+  roles: { role: string; grantedAt: string; grantedBy: string }[]
+  createdAt: string
+}
+
+/** What a tablet sent: company details and representatives (offline capture). */
+export type DraftSnapshot = {
+  details: CompanyDetails
+  representatives: { id: string; details: { fullName: string; capacity: string | null; phone: string | null; email: string | null; idDocumentNumber: string | null } }[]
+}
+
+/** Synced data that could not be applied, waiting for a supervisor (#7a). */
+export type QuarantinedItem = { id: string; registrationId: string; deviceId: string; userId: string; reason: string; receivedAt: string }
+
+/** Two versions of one draft, from a tablet and on the server (AC-R1-SYN-05). */
+export type SyncConflict = {
+  id: string; deviceId: string; deviceUser: string; serverEditor: string; baseVersion: number | null; serverVersion: number
+  deviceSnapshot: DraftSnapshot; serverSnapshot: DraftSnapshot; detectedAt: string; open: boolean
+  resolution: string | null; resolutionReason: string | null; resolvedBy: string | null; resolvedAt: string | null
+}
