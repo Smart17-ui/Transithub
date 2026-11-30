@@ -732,3 +732,14 @@ html:root[data-mantine-color-scheme='dark'] .ws-nav { background: #0B1222; borde
 .day-bar { width: 100%; border-radius: 4px 4px 0 0; background: linear-gradient(180deg, var(--mantine-color-teal-5), var(--mantine-color-teal-7)); }
 .day-col:hover .day-bar { background: var(--mantine-color-amber-6); }
 .bell-list { max-height: 360px; overflow-y: auto; }
+
+/* Find a bus (Release 3 §5.2) */
+.bus-search { border: 1px solid var(--line); background: var(--paper); box-shadow: var(--shadow); }
+.bus-offer { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) auto; gap: 24px; align-items: center; }
+.bus-offer-times { display: grid; grid-template-columns: auto 1fr auto; gap: 16px; align-items: center; }
+.bus-offer-line { position: relative; text-align: center; padding-bottom: 6px; border-bottom: 2px dashed var(--line); }
+.bus-offer-buy { display: grid; justify-items: end; gap: 4px; }
+@media (max-width: 760px) {
+  .bus-offer { grid-template-columns: 1fr; }
+  .bus-offer-buy { justify-items: start; }
+}

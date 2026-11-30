@@ -52,6 +52,12 @@ class SecurityConfiguration {
                                 "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         // The website's Contact form: the only write open to visitors who are not signed in.
                         .requestMatchers(HttpMethod.POST, PUBLIC_ENQUIRIES).permitAll()
+                        // The marketplace's public search (Release 3 §5.2): reads public data only.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/public/towns", "/api/v1/public/trips").permitAll()
+                        // Online booking without an account (Release 3 §5.2-5.3): a booking is reached only
+                        // with its secret access token, which the passenger's browser sends in a header.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/public/trips/*/seats", "/api/v1/public/bookings/*").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/public/bookings", "/api/v1/public/bookings/*/release").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .jwt(Customizer.withDefaults())
@@ -73,8 +79,9 @@ class SecurityConfiguration {
      * cannot be such a forgery.
      */
     static boolean cannotBeForged(HttpServletRequest request) {
-        // The public Contact form acts for nobody, so a forged submission gains nothing.
-        if (HttpMethod.POST.matches(request.getMethod()) && PUBLIC_ENQUIRIES.equals(request.getRequestURI())) {
+        // Public endpoints act for nobody (the Contact form, a new seat hold) or need a booking's
+        // access token in a header (online bookings), which a forged cross-site request can't carry.
+        if (request.getRequestURI().startsWith("/api/v1/public/")) {
             return true;
         }
         String authorization = request.getHeader(HttpHeaders.AUTHORIZATION);

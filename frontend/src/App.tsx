@@ -24,6 +24,8 @@ import { RecordsPage } from './pages/RecordsPage'
 import { StaffPage } from './pages/StaffPage'
 import { CompanyStaffPage } from './pages/CompanyStaffPage'
 import { CommissionRatesPage, OnlineSalesPage, PayoutAccountsPage } from './pages/OnlineSalesPage'
+import { FindBusPage } from './pages/FindBusPage'
+import { BookingPage, BookTripPage } from './pages/BookingPages'
 import { NetworkPage } from './pages/NetworkPage'
 import { TripsPage } from './pages/TripsPage'
 import { ReportsPage } from './pages/ReportsPage'
@@ -105,6 +107,9 @@ function App() {
             <Route path="/about" element={<AboutPage />} />
             <Route path="/contact" element={<ContactPage />} />
             <Route path="/register" element={<RegisterCompanyPage />} />
+            <Route path="/find-a-bus" element={<FindBusPage />} />
+            <Route path="/find-a-bus/:tripId" element={<BookTripPage />} />
+            <Route path="/booking/:id" element={<BookingPage />} />
             <Route path="/sign-in" element={user ? <Navigate to="/" replace /> : signInPage} />
             <Route path="/sync" element={signedIn(user && <SyncPage token={user.access_token} />)} />
             <Route path="/invitation" element={<InvitationPage token={user?.access_token ?? null} />} />
@@ -133,7 +138,7 @@ function App() {
   )
 
   // Signed in: the workspace (sidebar, page title, user menu). The public website keeps its own header.
-  if (user && !PUBLIC_PATHS.includes(location.pathname)) {
+  if (user && !isPublicPath(location.pathname)) {
     return (
       <WorkspaceShell token={user.access_token} userName={user.profile.name || user.profile.preferred_username || 'You'}
         pageTitle={workspaceTitle(location.pathname)} onSignOut={signOut}>
@@ -181,7 +186,9 @@ function App() {
 }
 
 /** Website pages that stay public even when someone is signed in. */
-const PUBLIC_PATHS = ['/services', '/about', '/contact', '/register', '/sign-in', '/auth/callback']
+const PUBLIC_PATHS = ['/find-a-bus', '/services', '/about', '/contact', '/register', '/sign-in', '/auth/callback']
+/** Online booking pages (a trip's seats, a booking) are public too: passengers have no account. */
+const isPublicPath = (path: string) => PUBLIC_PATHS.includes(path) || path.startsWith('/find-a-bus/') || path.startsWith('/booking/')
 
 /** The name of each workspace page: shown in its header and the browser tab. */
 function workspaceTitle(pathname: string): string | undefined {
@@ -204,6 +211,7 @@ function PageTitle({ signedIn }: { signedIn: boolean }) {
   useEffect(() => {
     const publicTitles: Record<string, string> = {
       '/': 'Bus travel in Zambia, made simple',
+      '/find-a-bus': 'Find a bus',
       '/services': 'Services',
       '/about': 'About us',
       '/contact': 'Contact us',
@@ -212,7 +220,9 @@ function PageTitle({ signedIn }: { signedIn: boolean }) {
       '/invitation': 'Your invitation',
     }
     const staffTitle = workspaceTitle(pathname)
-    const page = signedIn ? staffTitle ?? publicTitles[pathname] : publicTitles[pathname] ?? 'Sign in'
+    const publicTitle = publicTitles[pathname]
+      ?? (pathname.startsWith('/find-a-bus/') ? 'Choose your seats' : pathname.startsWith('/booking/') ? 'Your booking' : undefined)
+    const page = signedIn ? staffTitle ?? publicTitle : publicTitle ?? 'Sign in'
     document.title = page ? `TransitHub · ${page}` : 'TransitHub'
   }, [pathname, signedIn])
   return null

@@ -41,8 +41,8 @@ function Hero() {
           Run a bus company? TransitHub helps you sell more tickets and run your business with ease.
         </Text>
         <Group mt="xl" gap="md">
-          <Button size="md" radius="xl" color="teal" component="a" href="#passengers">
-            I’m travelling <span className="button-arrow">→</span>
+          <Button size="md" radius="xl" color="teal" component={Link} to="/find-a-bus">
+            Find a bus <span className="button-arrow">→</span>
           </Button>
           <Button size="md" radius="xl" variant="outline" className="hero-secondary" component="a" href="#companies">
             I run a bus company
