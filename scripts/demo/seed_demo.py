@@ -396,14 +396,46 @@ def today(auth, offices, buses, coach):
         call("POST", f"/api/v1/trips/{t['id']}/cancellation", P, json={"version": t["version"], "reason": "Bus ALB 7730 failed its brake inspection"})
 
 
+# --- 5. online sales (Release 3) ------------------------------------------------------
+
+def go_online(owner):
+    """Payout account verified after the phone check (R3-13), online sales on. Safe to run again."""
+    say("5. Online sales: payout account and switch")
+    A = sign_in(owner)
+    settings = call("GET", "/api/v1/company/online-sales", A)
+    if settings["listed"]:
+        say("   already selling online")
+        return
+    account = settings.get("payoutAccount")
+    if not account or account["status"] != "SUBMITTED":
+        account = call("POST", "/api/v1/company/online-sales/payout-account", A, json={
+            "method": "MTN_MOMO", "accountNumber": "0966 410 410", "holderKind": "COMPANY",
+            "holderName": "Mosi Express Coaches Ltd"})
+    # The Compliance Officer phones the number from the approved application before verifying.
+    psql("UPDATE companies SET contact_phone = coalesce(nullif(contact_phone, ''), '+260 213 320 000') "
+         f"WHERE legal_name LIKE 'Mosi Express%'")
+    M = sign_in(VERIFIER, VERIFIER_PASSWORD)
+    call("POST", f"/api/v1/payout-accounts/{account['id']}/decision", M, json={
+        "version": account["version"], "verify": True, "phoneConfirmedWith": "Chileshe Mwansa, director (demo)"})
+    settings = call("GET", "/api/v1/company/online-sales", A)
+    call("PUT", "/api/v1/company/online-sales", A, json={
+        "version": settings["version"], "enabled": True, "cutoffMinutes": 60})
+    say("   selling online; trips appear on Find a bus within a minute")
+    say("   test payments: a payer number ending in 8 is declined, in 9 never answers, anything else is approved")
+
+
 def main():
-    if kc_user(f"chileshe@{DOMAIN}"):
-        say("The demo company already exists. Logins:")
+    owner = f"chileshe@{DOMAIN}"
+    if kc_user(owner):
+        say("The demo company already exists (sign-ins use DEMO_PASSWORD).")
+        go_online(owner)
+        say("Logins:")
     else:
         owner, company = create_company()
         auth, routes, buses, offices, timetables, coach, luxury = set_up(owner)
         history(company, timetables, buses, offices)
         today(auth, offices, buses, coach)
+        go_online(owner)
         say("\nDone. Logins (all use the same password):")
     say(f"   password: {PASSWORD}")
     say(f"   chileshe@{DOMAIN}  Company Administrator (Mosi Express)")
