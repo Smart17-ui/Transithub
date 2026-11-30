@@ -6,7 +6,7 @@ import { Link, NavLink as RouterNavLink, useLocation } from 'react-router'
 import {
   IconBuildingCommunity, IconBus, IconCalendarTime, IconChevronDown, IconCloudUpload, IconCoin, IconFileText, IconInbox,
   IconLayoutDashboard, IconLogout, IconMessages, IconMoon, IconRoute, IconShieldCheck, IconSun, IconTicket, IconUsers,
-  IconUsersGroup, IconChartBar, IconBell, IconReceipt, type Icon,
+  IconUsersGroup, IconChartBar, IconBell, IconReceipt, IconWorldWww, IconBuildingBank, IconPercentage, type Icon,
 } from '@tabler/icons-react'
 import { api } from '../api/client'
 import { Logo } from '../brand/Logo'
@@ -47,15 +47,18 @@ export function useWorkspaceNav(token: string): Group[] {
     ] },
     { title: 'Administration', items: [
       { to: '/company/staff', label: 'Your staff', icon: IconUsersGroup, show: can('company-user.manage') },
+      { to: '/online-sales', label: 'Online sales', icon: IconWorldWww, show: can('online-sales.manage') },
     ] },
     { title: 'Onboarding', items: [
       { to: '/', label: 'Applications', icon: IconInbox, show: can('registration.view'), end: true },
       { to: '/records', label: 'Company records', icon: IconBuildingCommunity, show: can('registration.view') },
       { to: '/sync', label: 'Offline sync', icon: IconCloudUpload, show: can('registration.resolve-sync-conflict') },
       { to: '/enquiries', label: 'Enquiries', icon: IconMessages, show: can('enquiry.manage') },
+      { to: '/payout-accounts', label: 'Payout accounts', icon: IconBuildingBank, show: can('payout.verify') },
     ] },
     { title: 'Platform', items: [
       { to: '/staff', label: 'TransitHub staff', icon: IconUsers, show: can('platform-user.manage') },
+      { to: '/commission-rates', label: 'Commission rates', icon: IconPercentage, show: can('commission.manage') },
     ] },
   ].map((g) => ({ ...g, items: g.items.filter((i) => i.show) })).filter((g) => g.items.length > 0)
 }

@@ -90,6 +90,23 @@ final class NotificationMessages {
                             + signOff,
                     "Sorry, the trip on ticket " + reference + " is cancelled (" + text(p, "reason")
                             + "). Move to another trip free or get a full refund at our ticket office.");
+            case "payout.submitted" -> new Message(
+                    "Payout account to verify: " + text(p, "companyName"),
+                    hello + text(p, "companyName") + " has added a payout account for online ticket sales. Check that it is in "
+                            + "the company's or a director's name and verify or reject it: " + app + "/payout-accounts" + signOff,
+                    "TransitHub: payout account to verify for " + text(p, "companyName") + ".");
+            case "payout.verified" -> new Message(
+                    "Payout account verified for " + text(p, "companyName"),
+                    hello + "TransitHub has verified the payout account of " + text(p, "companyName")
+                            + ". You can now switch online sales on (or they continue if already on): " + app + "/online-sales"
+                            + signOff,
+                    "TransitHub: your payout account is verified. You can sell online: " + app + "/online-sales");
+            case "payout.rejected" -> new Message(
+                    "Payout account not accepted for " + text(p, "companyName"),
+                    hello + "We could not accept the payout account of " + text(p, "companyName") + ".\n\nReason: "
+                            + text(p, "reason") + "\n\nPlease add a corrected account: " + app + "/online-sales" + signOff,
+                    "TransitHub: your payout account was not accepted. See why and add a corrected one: " + app
+                            + "/online-sales");
             case "account.unused-warning" -> new Message(
                     "Your TransitHub account will be closed on " + day(text(p, "closesOn")),
                     hello + "You created a TransitHub account but have not started an application for a bus company.\n\n"
