@@ -69,7 +69,7 @@ function Hero() {
 
 const heroPoints = [
   { icon: <IconShield />, title: 'Checked companies', text: 'Every bus company is checked by our team' },
-  { icon: <IconWallet />, title: 'Mobile money', text: 'Pay with MTN MoMo or Airtel Money' },
+  { icon: <IconWallet />, title: 'Mobile money', text: 'Pay with MTN MoMo, Airtel Money or Zamtel Money' },
   { icon: <IconTicket />, title: 'Instant tickets', text: 'On your phone, by SMS or email, or printed' },
 ]
 
@@ -153,7 +153,7 @@ function TicketPreview() {
 const journey = [
   { icon: <IconSearch />, title: 'Find your bus', text: 'Search by town and date, and compare departure times, prices and free seats across bus companies.' },
   { icon: <IconSeat />, title: 'Choose your seat', text: 'Pick your seat on the bus layout. No account needed: just your name and phone number.' },
-  { icon: <IconWallet />, title: 'Pay with mobile money', text: 'Pay securely with MTN MoMo or Airtel Money. Your seat is held for you while you pay.' },
+  { icon: <IconWallet />, title: 'Pay with mobile money', text: 'Pay securely with MTN MoMo, Airtel Money or Zamtel Money. Your seat is held for you while you pay.' },
   { icon: <IconTicket />, title: 'Get your ticket', text: 'Your ticket arrives the moment you pay: on your phone, by SMS or email, or printed at the office.' },
 ]
 

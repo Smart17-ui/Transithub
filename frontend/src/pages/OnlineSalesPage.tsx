@@ -15,7 +15,7 @@ import { PageHeader } from '../components/PageHeader'
  * sales on and chooses when they close; TransitHub's Compliance Officers verify accounts
  * and its administrators set commission rates.
  */
-const METHOD_LABEL: Record<PayoutMethod, string> = { MTN_MOMO: 'MTN MoMo', AIRTEL_MONEY: 'Airtel Money', BANK: 'Bank account' }
+const METHOD_LABEL: Record<PayoutMethod, string> = { MTN_MOMO: 'MTN MoMo', AIRTEL_MONEY: 'Airtel Money', ZAMTEL_MONEY: 'Zamtel Money', BANK: 'Bank account' }
 const STATUS: Record<PayoutAccount['status'], { label: string; color: string }> = {
   SUBMITTED: { label: 'Waiting for TransitHub to verify', color: 'orange' },
   VERIFIED: { label: 'Verified', color: 'green' },
@@ -89,7 +89,7 @@ function Payout({ token, s }: { token: string; s: OnlineSalesSettings }) {
             data={(Object.keys(METHOD_LABEL) as PayoutMethod[]).map((m) => ({ value: m, label: METHOD_LABEL[m] }))} />
           {method === 'BANK' && <TextInput label="Bank" required placeholder="e.g. Zanaco" value={form.bankName} onChange={(e) => setForm({ ...form, bankName: e.currentTarget.value })} />}
           <TextInput label={method === 'BANK' ? 'Account number' : 'Mobile money number'} required
-            placeholder={method === 'BANK' ? 'Digits only' : method === 'MTN_MOMO' ? '096… or 076…' : '097… or 077…'}
+            placeholder={method === 'BANK' ? 'Digits only' : method === 'MTN_MOMO' ? '096… or 076…' : method === 'AIRTEL_MONEY' ? '097… or 077…' : '095… or 075…'}
             value={form.accountNumber} onChange={(e) => setForm({ ...form, accountNumber: e.currentTarget.value })} />
           <Select label="The account is in the name of" allowDeselect={false} value={form.holderKind}
             onChange={(v) => setForm({ ...form, holderKind: (v ?? 'COMPANY') as 'COMPANY' | 'DIRECTOR' })}
@@ -122,7 +122,7 @@ function Switching({ token, s }: { token: string; s: OnlineSalesSettings }) {
   return (
     <Paper className="panel" radius="lg" p="lg">
       <Text fw={700} mb="xs">Selling online</Text>
-      <Text size="sm" c="dimmed" mb="md">Passengers pay with MTN MoMo or Airtel Money and get their ticket by SMS straight away. They pay your normal fares.</Text>
+      <Text size="sm" c="dimmed" mb="md">Passengers pay with MTN MoMo, Airtel Money or Zamtel Money and get their ticket by SMS straight away. They pay your normal fares.</Text>
       <Stack gap="md">
         <Switch label="Sell our trips online" checked={enabled} disabled={!verified && !s.enabled}
           description={!verified && !s.enabled ? 'Available once your payout account is verified.' : undefined}
@@ -143,9 +143,10 @@ export function PayoutAccountsPage({ token }: { token: string }) {
   const qc = useQueryClient()
   const waiting = useQuery({ queryKey: ['payout-accounts'], queryFn: () => api.payoutAccountsWaiting(token), enabled: can('payout.verify') })
   const [notes, setNotes] = useState<Record<string, string>>({})
+  const [confirmed, setConfirmed] = useState<Record<string, string>>({})
   const decide = useMutation({
     mutationFn: ({ id, version, verify }: { id: string; version: number; verify: boolean }) =>
-      api.decidePayoutAccount(token, id, version, verify, notes[id]?.trim() || null),
+      api.decidePayoutAccount(token, id, version, verify, notes[id]?.trim() || null, verify ? confirmed[id]?.trim() || null : null),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['payout-accounts'] }),
   })
   if (!can('payout.verify')) return <Alert color="red">This page is for TransitHub's Compliance Officers.</Alert>
@@ -172,10 +173,17 @@ export function PayoutAccountsPage({ token }: { token: string }) {
               <Text size="sm" mt={4}>{r.people.length ? r.people.map((p) => `${p.fullName}${p.capacity ? ` (${p.capacity})` : ''}`).join(', ') : 'No directors on record'}</Text>
             </div>
           </SimpleGrid>
+          <Alert mt="md" color="orange" variant="light" title="Phone the company before verifying">
+            Call <b>{r.companyPhone ?? 'the company (no number on its application: ask our team to add one)'}</b>, the number from its approved
+            application, and ask someone you can identify to confirm this account. Never use a number given in the request itself.
+          </Alert>
+          <TextInput mt="sm" label="Who confirmed it on the phone" placeholder="e.g. Mutale Phiri, director"
+            value={confirmed[r.account.id] ?? ''} onChange={(e) => setConfirmed({ ...confirmed, [r.account.id]: e.currentTarget.value })} />
           <Textarea mt="md" label="Reason (needed to reject)" autosize minRows={1} value={notes[r.account.id] ?? ''}
             onChange={(e) => setNotes({ ...notes, [r.account.id]: e.currentTarget.value })} />
           <Group mt="sm">
-            <Button color="teal" radius="xl" loading={decide.isPending} onClick={() => decide.mutate({ id: r.account.id, version: r.account.version, verify: true })}>Verify</Button>
+            <Button color="teal" radius="xl" loading={decide.isPending} disabled={!confirmed[r.account.id]?.trim() || !r.companyPhone}
+              onClick={() => decide.mutate({ id: r.account.id, version: r.account.version, verify: true })}>Verify</Button>
             <Button color="red" variant="light" radius="xl" disabled={!notes[r.account.id]?.trim()} loading={decide.isPending}
               onClick={() => decide.mutate({ id: r.account.id, version: r.account.version, verify: false })}>Reject</Button>
           </Group>

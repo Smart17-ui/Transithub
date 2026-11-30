@@ -7,6 +7,8 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
+import com.transithub.shared.payment.MobileMoneyCollections;
+
 /**
  * Whether a company sells online, for other modules (ticketing's online bookings). A
  * company is <em>listed</em> when it has switched online sales on and its current payout
@@ -39,6 +41,26 @@ public class OnlineSalesDirectory {
                 .query((rs, n) -> new Listing(rs.getInt("cutoff_minutes"),
                         rs.getBigDecimal("rate_percent") == null ? DEFAULT_RATE : rs.getBigDecimal("rate_percent")))
                 .optional();
+    }
+
+    /**
+     * The company's current, verified payout account: where online ticket money must go
+     * (BP-03 K, AC-R3-SEC-01). Empty if none is verified (a new one waiting means none).
+     */
+    public Optional<MobileMoneyCollections.Payee> verifiedPayoutAccount(UUID companyId) {
+        return jdbc.sql("""
+                SELECT id, method, account_number, holder_name FROM company_payout_account
+                 WHERE company_id = :c AND status = 'VERIFIED'
+                """).param("c", companyId)
+                .query((rs, n) -> new MobileMoneyCollections.Payee(rs.getObject("id", UUID.class), rs.getString("method"),
+                        rs.getString("account_number"), rs.getString("holder_name")))
+                .optional();
+    }
+
+    /** TransitHub's commission rate for the company now (R3-9), whether or not it is listed. */
+    public BigDecimal commissionRate(UUID companyId) {
+        return jdbc.sql("SELECT rate_percent FROM company_commission_rate WHERE company_id = :c").param("c", companyId)
+                .query(BigDecimal.class).optional().orElse(DEFAULT_RATE);
     }
 
     /**

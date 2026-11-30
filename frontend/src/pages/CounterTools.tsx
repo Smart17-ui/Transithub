@@ -62,13 +62,19 @@ function RefundsToPay({ token }: { token: string }) {
 }
 
 function PayRefund({ token, refund, onClose }: { token: string; refund: Refund; onClose: () => void }) {
-  const [method, setMethod] = useState<'CASH' | 'MTN_MOMO' | 'AIRTEL_MONEY'>('CASH')
+  // R3-14: a refund of an online payment goes back only to the number that paid.
+  const locked = refund.payToNetwork
+  const [method, setMethod] = useState<'CASH' | 'MTN_MOMO' | 'AIRTEL_MONEY' | 'ZAMTEL_MONEY'>(locked ?? 'CASH')
   const [reference, setReference] = useState('')
   const pay = useMutation({ mutationFn: () => api.payRefund(token, refund.id, refund.version, method, method === 'CASH' ? null : reference.trim()), onSuccess: onClose })
   return (
     <Modal opened onClose={onClose} centered radius="lg" title={<Text fw={700}>Pay {kwacha(refund.amount)} to {refund.passengerName}</Text>}>
-      <SegmentedControl fullWidth value={method} onChange={(v) => setMethod(v as typeof method)}
-        data={[{ value: 'CASH', label: 'Cash' }, { value: 'MTN_MOMO', label: 'MTN MoMo' }, { value: 'AIRTEL_MONEY', label: 'Airtel Money' }]} />
+      {locked
+        ? <Alert color="teal" variant="light" title="Paid online">
+            Send the money back only to the number that paid: <b>{{ MTN_MOMO: 'MTN MoMo', AIRTEL_MONEY: 'Airtel Money', ZAMTEL_MONEY: 'Zamtel Money' }[locked]} {refund.payToPhone}</b>. Online payments can't be refunded in cash or to another number.
+          </Alert>
+        : <SegmentedControl fullWidth value={method} onChange={(v) => setMethod(v as typeof method)}
+            data={[{ value: 'CASH', label: 'Cash' }, { value: 'MTN_MOMO', label: 'MTN MoMo' }, { value: 'AIRTEL_MONEY', label: 'Airtel Money' }, { value: 'ZAMTEL_MONEY', label: 'Zamtel Money' }]} />}
       {method !== 'CASH' && <TextInput mt="sm" label="Transaction ID of the money you sent" value={reference} onChange={(e) => setReference(e.currentTarget.value)} />}
       {pay.error && <ApiError error={pay.error} />}
       <Button mt="md" fullWidth color="teal" radius="xl" disabled={method !== 'CASH' && !reference.trim()} loading={pay.isPending} onClick={() => pay.mutate()}>Paid</Button>

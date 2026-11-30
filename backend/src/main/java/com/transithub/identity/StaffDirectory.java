@@ -49,6 +49,27 @@ public class StaffDirectory {
     }
 
     /**
+     * Users who hold the permission in the company through a current role, for alerts
+     * such as a payout account change (R3-13). Read in the company's own scope.
+     */
+    public List<UUID> companyHoldersOf(UUID companyId, Permission permission) {
+        Set<String> roleCodes = Arrays.stream(Role.values())
+                .filter(role -> role.grants(permission))
+                .map(Role::name)
+                .collect(Collectors.toSet());
+        if (roleCodes.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("""
+                SELECT DISTINCT ra.user_id FROM role_assignment ra
+                 WHERE ra.company_id = :c AND ra.role_code IN (:roles) AND ra.revoked_at IS NULL
+                   AND ra.valid_from <= now() AND (ra.valid_until IS NULL OR ra.valid_until > now())
+                """)
+                .param("c", companyId).param("roles", roleCodes)
+                .query(UUID.class).list();
+    }
+
+    /**
      * Active staff who hold the permission through a current platform-scoped
      * role, by name; for example everyone who may be assigned verification.
      */

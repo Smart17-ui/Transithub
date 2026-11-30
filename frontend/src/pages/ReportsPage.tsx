@@ -16,7 +16,7 @@ import { toCsv } from '../lib/reports'
 const minus = (iso: string, days: number) => {
   const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - days); return d.toISOString().slice(0, 10)
 }
-const paymentLabel: Record<string, string> = { CASH: 'Cash', MTN_MOMO: 'MTN MoMo', AIRTEL_MONEY: 'Airtel Money' }
+const paymentLabel: Record<string, string> = { CASH: 'Cash', MTN_MOMO: 'MTN MoMo', AIRTEL_MONEY: 'Airtel Money', ZAMTEL_MONEY: 'Zamtel Money' }
 const pct = (a: number, b: number) => (b ? Math.round((a / b) * 100) : 0)
 
 function download(name: string, rows: (string | number)[][]) {

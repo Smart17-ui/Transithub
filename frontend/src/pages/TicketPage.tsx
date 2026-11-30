@@ -9,7 +9,7 @@ import { kwacha, timeOf } from './CounterPage'
 
 /** A ticket, laid out to print on any office printer (R2-3). Opens the print dialog after a sale. */
 const dayOf = (iso: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Lusaka', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso))
-const paymentLabel: Record<string, string> = { CASH: 'Cash', MTN_MOMO: 'MTN MoMo', AIRTEL_MONEY: 'Airtel Money', MOVED: 'Moved from another ticket' }
+const paymentLabel: Record<string, string> = { CASH: 'Cash', MTN_MOMO: 'MTN MoMo', AIRTEL_MONEY: 'Airtel Money', ZAMTEL_MONEY: 'Zamtel Money', MOVED: 'Moved from another ticket' }
 
 export function TicketPage({ token }: { token: string }) {
   const { id } = useParams()

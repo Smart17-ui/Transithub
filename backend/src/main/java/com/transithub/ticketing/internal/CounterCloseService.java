@@ -164,7 +164,7 @@ class CounterCloseService {
                 .param("id", shiftId).query(Integer.class).single();
         List<MobilePayment> mobile = jdbc.sql("""
                 SELECT reference, payment_method, payment_reference, price_ngwee FROM ticket
-                 WHERE shift_id = :id AND payment_method IN ('MTN_MOMO', 'AIRTEL_MONEY') ORDER BY sold_at
+                 WHERE shift_id = :id AND payment_method IN ('MTN_MOMO', 'AIRTEL_MONEY', 'ZAMTEL_MONEY') ORDER BY sold_at
                 """).param("id", shiftId)
                 .query((rs, n) -> new MobilePayment(rs.getString("reference"), rs.getString("payment_method"),
                         rs.getString("payment_reference"), Kwacha.of(rs.getLong("price_ngwee"))))

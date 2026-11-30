@@ -84,7 +84,7 @@ class OverviewService {
         Sales sales = jdbc.sql("""
                 SELECT count(*) AS tickets,
                        coalesce(sum(price_ngwee) FILTER (WHERE payment_method = 'CASH'), 0) AS cash,
-                       coalesce(sum(price_ngwee) FILTER (WHERE payment_method IN ('MTN_MOMO', 'AIRTEL_MONEY')), 0) AS mobile
+                       coalesce(sum(price_ngwee) FILTER (WHERE payment_method IN ('MTN_MOMO', 'AIRTEL_MONEY', 'ZAMTEL_MONEY')), 0) AS mobile
                   FROM ticket WHERE sold_at >= :from AND sold_at < :to AND payment_method <> 'MOVED'
                 """).param("from", dayStart).param("to", dayEnd)
                 .query((rs, n) -> new Sales(rs.getInt("tickets"), rs.getLong("cash"), rs.getLong("mobile"))).single();

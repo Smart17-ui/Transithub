@@ -47,7 +47,7 @@ class OnlineSalesSetupService {
     static final String DEFAULT_RATE = "5.00";
     static final int DEFAULT_CUTOFF_MINUTES = 60;
 
-    enum Method { MTN_MOMO, AIRTEL_MONEY, BANK }
+    enum Method { MTN_MOMO, AIRTEL_MONEY, ZAMTEL_MONEY, BANK }
 
     enum HolderKind { COMPANY, DIRECTOR }
 
@@ -63,7 +63,7 @@ class OnlineSalesSetupService {
 
     /** A payout account waiting for (or given) a decision, with what to check it against. */
     record Review(PayoutAccount account, UUID companyId, String companyCode, String legalName,
-                  @Nullable String tradingName, List<CompanyRecords.Person> people) {
+                  @Nullable String tradingName, @Nullable String companyPhone, List<CompanyRecords.Person> people) {
     }
 
     record CompanyRate(UUID companyId, String companyCode, String legalName, BigDecimal ratePercent,
@@ -76,9 +76,10 @@ class OnlineSalesSetupService {
         }
     }
 
-    // Zambian mobile numbers: MTN 096/076, Airtel 097/077 (+260 and nine digits).
+    // Zambian mobile numbers: MTN 096/076, Airtel 097/077, Zamtel 095/075 (+260 and nine digits).
     private static final Pattern MTN = Pattern.compile("^\\+260(96|76)\\d{7}$");
     private static final Pattern AIRTEL = Pattern.compile("^\\+260(97|77)\\d{7}$");
+    private static final Pattern ZAMTEL = Pattern.compile("^\\+260(95|75)\\d{7}$");
     private static final Pattern BANK_ACCOUNT = Pattern.compile("^\\d{6,20}$");
 
     private final JdbcClient jdbc;
@@ -130,11 +131,18 @@ class OnlineSalesSetupService {
                 .param("now", now()).update();
         audit.record("online-sales.payout-account-submitted", "PayoutAccount", id, companyId, null,
                 Map.of("method", method.name(), "holderKind", holderKind.name()));
+        String companyName = companies.find(companyId).map(CompanyRecords.CompanyRecord::legalName).orElse("");
         for (StaffMember officer : staff.platformHoldersOf(Permission.PAYOUT_VERIFY)) {
-            outbox.enqueue(officer.id().toString(), "payout.submitted",
-                    Map.of("companyName", companies.find(companyId).map(CompanyRecords.CompanyRecord::legalName).orElse("")),
-                    null);
+            outbox.enqueue(officer.id().toString(), "payout.submitted", Map.of("companyName", companyName), null);
         }
+        // R3-13: a stolen login must not change where the money goes unnoticed. Every
+        // administrator and the company's primary contact hear about it straight away.
+        Map<String, String> alert = Map.of("companyName", companyName, "method", method.name(),
+                "accountEnding", number.substring(Math.max(0, number.length() - 3)));
+        for (UUID admin : staff.companyHoldersOf(companyId, Permission.ONLINE_SALES_MANAGE)) {
+            outbox.enqueue(admin.toString(), "payout.changed", alert, companyId);
+        }
+        outbox.enqueue("company-contact:" + companyId, "payout.changed", alert, companyId);
         return account(id);
     }
 
@@ -182,7 +190,11 @@ class OnlineSalesSetupService {
                 .query(UUID.class).list().stream().map(this::review).toList();
     }
 
-    Review decide(UUID accountId, long version, boolean verify, @Nullable String note) {
+    /**
+     * @param phoneConfirmedWith when verifying: who at the company confirmed the account when the
+     *                           officer phoned the number from its approved application (R3-13)
+     */
+    Review decide(UUID accountId, long version, boolean verify, @Nullable String note, @Nullable String phoneConfirmedWith) {
         authorization.require(Permission.PAYOUT_VERIFY);
         requirePlatform();
         UUID submittedBy = jdbc.sql("SELECT submitted_by FROM company_payout_account WHERE id = :id")
@@ -195,19 +207,36 @@ class OnlineSalesSetupService {
         if (!verify && reason == null) {
             throw new SetupRuleException("Say why the account is rejected, so the company can put it right.");
         }
+        String confirmedWith = phoneConfirmedWith == null || phoneConfirmedWith.isBlank() ? null : phoneConfirmedWith.strip();
+        String calledNumber = null;
+        if (verify) {
+            if (confirmedWith == null) {
+                throw new SetupRuleException("Phone the company on the number from its approved application first, "
+                        + "and record who confirmed the account.");
+            }
+            UUID companyId = jdbc.sql("SELECT company_id FROM company_payout_account WHERE id = :id").param("id", accountId)
+                    .query(UUID.class).single();
+            calledNumber = companies.find(companyId).map(CompanyRecords.CompanyRecord::contactPhone)
+                    .filter(phone -> !phone.isBlank())
+                    .orElseThrow(() -> new SetupRuleException("The company has no phone number on its approved application. "
+                            + "Ask our team to add it before verifying."));
+        }
         int updated = jdbc.sql("""
                 UPDATE company_payout_account SET status = :status, decided_by = :me, decided_at = :now,
-                       decision_note = :note, version = version + 1
+                       decision_note = :note, phone_check_with = :with, phone_check_number = :number,
+                       version = version + 1
                  WHERE id = :id AND version = :version AND status = 'SUBMITTED'
                 """)
                 .param("status", verify ? "VERIFIED" : "REJECTED").param("me", me()).param("now", now())
-                .param("note", reason).param("id", accountId).param("version", version).update();
+                .param("note", reason).param("with", confirmedWith).param("number", calledNumber)
+                .param("id", accountId).param("version", version).update();
         if (updated == 0) {
             throw new OptimisticLockingFailureException("This payout account was changed or already decided.");
         }
         Review review = review(accountId);
         audit.record(verify ? "online-sales.payout-account-verified" : "online-sales.payout-account-rejected",
-                "PayoutAccount", accountId, review.companyId(), reason, null);
+                "PayoutAccount", accountId, review.companyId(), reason,
+                verify ? Map.of("phoneConfirmedWith", confirmedWith, "phoneCalled", calledNumber) : null);
         outbox.enqueue(submittedBy.toString(), verify ? "payout.verified" : "payout.rejected",
                 reason == null ? Map.of("companyName", review.legalName())
                         : Map.of("companyName", review.legalName(), "reason", reason),
@@ -310,7 +339,7 @@ class OnlineSalesSetupService {
                 .query(UUID.class).single();
         CompanyRecords.CompanyRecord company = companies.find(companyId).orElseThrow();
         return new Review(account(accountId), companyId, company.companyCode(), company.legalName(), company.tradingName(),
-                company.people());
+                company.contactPhone(), company.people());
     }
 
     /** Two administrators adding accounts at the same moment must not both become current. */
@@ -331,11 +360,13 @@ class OnlineSalesSetupService {
                 : compact.startsWith("260") ? "+" + compact
                 : compact.startsWith("0") ? "+260" + compact.substring(1)
                 : compact;
-        Pattern expected = method == Method.MTN_MOMO ? MTN : AIRTEL;
+        Pattern expected = method == Method.MTN_MOMO ? MTN : method == Method.AIRTEL_MONEY ? AIRTEL : ZAMTEL;
         if (!expected.matcher(phone).matches()) {
-            throw new SetupRuleException(method == Method.MTN_MOMO
-                    ? "An MTN MoMo number starts with 096 or 076 and has 10 digits."
-                    : "An Airtel Money number starts with 097 or 077 and has 10 digits.");
+            throw new SetupRuleException(switch (method) {
+                case MTN_MOMO -> "An MTN MoMo number starts with 096 or 076 and has 10 digits.";
+                case AIRTEL_MONEY -> "An Airtel Money number starts with 097 or 077 and has 10 digits.";
+                default -> "A Zamtel Money number starts with 095 or 075 and has 10 digits.";
+            });
         }
         return phone;
     }

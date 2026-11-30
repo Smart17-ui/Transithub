@@ -20,7 +20,7 @@ const operatorServices: Service[] = [
   { name: 'Luggage and parcels', available: false, icon: <IconTicket />,
     text: 'Accept and track luggage and parcels from drop-off to collection.' },
   { name: 'Payments', available: false, icon: <IconChart />,
-    text: 'Accept MTN MoMo and Airtel Money, with ticket money paid straight into your company’s own account.' },
+    text: 'Accept MTN MoMo, Airtel Money and Zamtel Money, with ticket money paid straight into your company’s own account.' },
   { name: 'Business reports', available: false, icon: <IconChart />,
     text: 'See how your routes and branches are performing, and how much you are earning.' },
 ]
@@ -33,7 +33,7 @@ const travellerServices: Service[] = [
   { name: 'Your ticket, your way', available: false, icon: <IconTicket />,
     text: 'Get your ticket the moment you pay: on your phone, by email or SMS, or printed at the booking office. Download or reprint it at any time.' },
   { name: 'Pay with mobile money', available: false, icon: <IconChart />,
-    text: 'Pay safely with MTN MoMo or Airtel Money. Your ticket is issued as soon as your payment goes through.' },
+    text: 'Pay safely with MTN MoMo, Airtel Money or Zamtel Money. Your ticket is issued as soon as your payment goes through.' },
   { name: 'Change your plans', available: false, icon: <IconShield />,
     text: 'Change or cancel your trip using your booking reference and a code we send to your phone.' },
   { name: 'Your passenger account', available: false, icon: <IconBuilding />,

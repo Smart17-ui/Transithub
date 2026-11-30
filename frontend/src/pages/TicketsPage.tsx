@@ -17,7 +17,7 @@ import { toCsv } from '../lib/reports'
 const minus = (iso: string, days: number) => {
   const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - days); return d.toISOString().slice(0, 10)
 }
-const paymentLabel: Record<string, string> = { CASH: 'Cash', MTN_MOMO: 'MTN MoMo', AIRTEL_MONEY: 'Airtel Money', MOVED: 'Moved' }
+const paymentLabel: Record<string, string> = { CASH: 'Cash', MTN_MOMO: 'MTN MoMo', AIRTEL_MONEY: 'Airtel Money', ZAMTEL_MONEY: 'Zamtel Money', MOVED: 'Moved' }
 const statusBadge: Record<string, { label: string; color: string }> = {
   ISSUED: { label: 'Valid', color: 'blue' }, BOARDED: { label: 'Boarded', color: 'green' }, NO_SHOW: { label: 'No-show', color: 'orange' },
   CANCELLED: { label: 'Cancelled', color: 'red' }, MOVED: { label: 'Moved', color: 'gray' },

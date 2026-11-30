@@ -343,14 +343,16 @@ export type Ticket = {
 export type SaleInput = {
   tripId: string; fromPosition: number; toPosition: number; seatNumber: number; passengerName: string
   passengerPhone: string | null; passengerIdNumber: string | null; passengerType: 'ADULT' | 'CHILD'
-  paymentMethod: 'CASH' | 'MTN_MOMO' | 'AIRTEL_MONEY'; paymentReference: string | null
+  paymentMethod: 'CASH' | 'MTN_MOMO' | 'AIRTEL_MONEY' | 'ZAMTEL_MONEY'; paymentReference: string | null
 }
 
 export type Refund = {
-  id: string; ticketId: string; ticketReference: string; passengerName: string; passengerPhone: string | null
-  amount: number; ticketPrice: number; basis: 'POLICY' | 'TRIP_CANCELLED'; status: 'REQUESTED' | 'APPROVED' | 'REFUSED' | 'PAID'
+  id: string; ticketId: string | null; ticketReference: string; passengerName: string; passengerPhone: string | null
+  amount: number; ticketPrice: number; basis: 'POLICY' | 'TRIP_CANCELLED' | 'LATE_PAYMENT'; status: 'REQUESTED' | 'APPROVED' | 'REFUSED' | 'PAID'
   requestedBy: string; requestedAt: string; decidedBy: string | null; decisionNote: string | null
   paidMethod: string | null; paidReference: string | null; version: number
+  /** Paid online: the refund may only go back to this network and number (R3-14). */
+  payToNetwork: 'MTN_MOMO' | 'AIRTEL_MONEY' | 'ZAMTEL_MONEY' | null; payToPhone: string | null
 }
 export type ShiftReview = {
   id: string; agent: string; officeName: string; status: 'OPEN' | 'CLOSING' | 'CLOSED'; openedAt: string; declaredAt: string | null
@@ -419,7 +421,7 @@ export type SyncConflict = {
 }
 
 /** Release 3 §5.1: where online ticket money is paid (BP-03 K). */
-export type PayoutMethod = 'MTN_MOMO' | 'AIRTEL_MONEY' | 'BANK'
+export type PayoutMethod = 'MTN_MOMO' | 'AIRTEL_MONEY' | 'ZAMTEL_MONEY' | 'BANK'
 export type PayoutAccount = {
   id: string; method: PayoutMethod; accountNumber: string; bankName: string | null
   holderKind: 'COMPANY' | 'DIRECTOR'; holderName: string
@@ -433,7 +435,9 @@ export type OnlineSalesSettings = {
 }
 export type PayoutReview = {
   account: PayoutAccount; companyId: string; companyCode: string; legalName: string; tradingName: string | null
-  people: { fullName: string; capacity: string | null }[]
+  /** The number from the approved application, to phone before verifying (R3-13). */
+  companyPhone: string | null
+  people: { fullName: string; capacity: string | null; phone: string | null }[]
 }
 export type CommissionRate = { companyId: string; companyCode: string; legalName: string; ratePercent: number; defaultRate: boolean; listed: boolean }
 
@@ -455,7 +459,7 @@ export type PublicSeatMap = {
 }
 export type HoldPassenger = { seatNumber: number; name: string; type: 'ADULT' | 'CHILD'; idNumber: string | null }
 export type OnlineBooking = {
-  id: string; reference: string; status: 'HELD' | 'PAYING' | 'PAID' | 'EXPIRED' | 'FAILED' | 'RELEASED'
+  id: string; reference: string; status: 'HELD' | 'PAYING' | 'PAID' | 'EXPIRED' | 'FAILED' | 'RELEASED' | 'REFUND_DUE'
   tripId: string; companyName: string; routeName: string; fromStop: string; toStop: string; departsAt: string; arrivesAt: string
   seats: { seatNumber: number; name: string; type: 'ADULT' | 'CHILD'; price: number }[]
   total: number; heldUntil: string; contactPhone: string; version: number
