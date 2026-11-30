@@ -153,6 +153,34 @@ class CompanyStaffIntegrationTest {
         assertThat(companies).isEqualTo(2);
     }
 
+    @Test
+    void theSetUpEmailGoesOnlyToCurrentStaffWhoHaveNotFinishedSettingUp() throws Exception {
+        UUID company = TestCompanies.create(jdbc);
+        TestUsers users = new TestUsers(jdbc);
+        TestUsers.TestUser admin = users.inCompany(Role.COMPANY_ADMINISTRATOR, company);
+        // A new agent who hasn't chosen a password yet: the resend is allowed.
+        UUID joseph = UUID.fromString(JsonPath.read(add(admin, "j-" + UUID.randomUUID() + "@kafue.test", "TICKET_AGENT")
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.userId"));
+        mockMvc.perform(post(BASE + "/" + joseph + "/setup-email").with(admin.token())).andExpect(status().isNoContent());
+
+        // A former employee, now working (with a password) for another company: refused.
+        TestUsers.TestUser chanda = users.inCompany(Role.TICKET_AGENT, company);
+        identityProvider.existing(chanda.subject(), "c-" + UUID.randomUUID() + "@kafue.test");
+        mockMvc.perform(post(BASE + "/" + chanda.id() + "/removal").with(admin.token())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"left\"}"))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(post(BASE + "/" + chanda.id() + "/setup-email").with(admin.token()))
+                .andExpect(status().isUnprocessableContent()).andExpect(jsonPath("$.code").value("staff-rule"));
+
+        // A current member who has already set up their account: refused too.
+        TestUsers.TestUser mwila = users.inCompany(Role.TICKET_AGENT, company);
+        identityProvider.existing(mwila.subject(), "m-" + UUID.randomUUID() + "@kafue.test");
+        mockMvc.perform(post(BASE + "/" + mwila.id() + "/setup-email").with(admin.token()))
+                .andExpect(status().isUnprocessableContent());
+
+        assertThat(identityProvider.setupEmailsSentTo).doesNotContain(chanda.subject(), mwila.subject());
+    }
+
     private ResultActions add(TestUsers.TestUser as, String email, String role) throws Exception {
         return mockMvc.perform(post(BASE).with(as.token()).contentType(MediaType.APPLICATION_JSON)
                 .content("""

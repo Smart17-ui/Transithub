@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
 import { MissingSetup, PageHeader } from '../components/PageHeader'
 import { IconBus, IconTicket } from '@tabler/icons-react'
-import { api } from '../api/client'
+import { api, ApiProblem } from '../api/client'
 import type { SeatMap, TripSummary } from '../api/types'
 import { ApiError, useMe } from '../components/common'
 import { CounterTools } from './CounterTools'
@@ -152,8 +152,11 @@ function SaleForm({ token, trip, map, from, to, seat, onSold }: {
   const [form, setForm] = useState({ name: '', phone: '', idNumber: '', reference: '' })
   const [method, setMethod] = useState<'CASH' | 'MTN_MOMO' | 'AIRTEL_MONEY'>('CASH')
   const [receipt, setReceipt] = useState<string | null>(null)
-  // One key per attempt: a retry after a network drop can never sell twice.
-  const [attempt] = useState(() => crypto.randomUUID())
+  // One key per attempt: a retry after a network drop (or a 5xx, which the server does not
+  // store) reuses it, so it can never sell twice. Once the server has refused the sale (4xx),
+  // that answer is stored under the key, so the next try (another seat, a corrected
+  // transaction ID) is a new attempt with a new key.
+  const [attempt, setAttempt] = useState(() => crypto.randomUUID())
   const price = type === 'ADULT' ? map.adultFare : map.childFare
   const sell = useMutation({
     mutationFn: () => {
@@ -170,7 +173,10 @@ function SaleForm({ token, trip, map, from, to, seat, onSold }: {
       onSold()
       navigate(`/tickets/${ticket.id}?print=1`)
     },
-    onError: () => qc.invalidateQueries({ queryKey: ['seats'] }),
+    onError: (error) => {
+      if (error instanceof ApiProblem && error.status < 500) setAttempt(crypto.randomUUID())
+      qc.invalidateQueries({ queryKey: ['seats'] })
+    },
   })
   const ok = (receipt === null || receipt.trim()) && form.name.trim() && (type === 'CHILD' || form.phone.trim()) && (method === 'CASH' || form.reference.trim())
     && (!map.requiresPassengerId || type === 'CHILD' || form.idNumber.trim()) && price != null

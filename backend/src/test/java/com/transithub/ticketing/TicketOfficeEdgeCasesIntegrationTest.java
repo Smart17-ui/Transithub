@@ -3,6 +3,8 @@ package com.transithub.ticketing;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -15,12 +17,16 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.jayway.jsonpath.JsonPath;
 import com.transithub.identity.Role;
 import com.transithub.identity.TestUsers;
 import com.transithub.operations.TestNetwork;
 import com.transithub.shared.tenancy.PlatformScopeExtension;
+import com.transithub.shared.tenancy.TenantContext;
+import com.transithub.shared.tenancy.TenantScope;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -44,6 +50,9 @@ class TicketOfficeEdgeCasesIntegrationTest {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
 
     @Test
     void aRetriedSaleAfterANetworkDropSellsOnlyOnce() throws Exception {
@@ -226,6 +235,98 @@ class TicketOfficeEdgeCasesIntegrationTest {
     }
 
     @Test
+    void aTripChangeWaitsForASaleInFlightAndClosingAShiftWaitsForASaleOnIt() throws Exception {
+        Office o = office();
+        UUID shift = jdbc.sql("SELECT id FROM sales_shift WHERE agent_user_id = :a").param("a", o.joseph().id())
+                .query(UUID.class).single();
+
+        // A sale in flight holds a shared lock on its trip and its shift until it commits.
+        long waited = whileASaleHoldsTheLocksOn(o.net().company(), o.trip(), shift, () ->
+                call(o.net().peter(), post("/api/v1/trips/" + o.trip() + "/cancellation"),
+                        "{\"version\":0,\"reason\":\"Bus broke down\"}").andExpect(status().isOk()));
+        assertThat(waited).isGreaterThanOrEqualTo(700);
+
+        waited = whileASaleHoldsTheLocksOn(o.net().company(), o.trip(), shift, () ->
+                call(o.joseph(), post(T + "/shifts/current/closing"), "{\"declaredCash\":0}").andExpect(status().isOk()));
+        assertThat(waited).isGreaterThanOrEqualTo(700);
+    }
+
+    @Test
+    void routeRowsAddUpToTheTotalEvenForTicketsSoldTodayForALaterTrip() throws Exception {
+        Office o = office();                       // its trip leaves in two days
+        mockMvc.perform(sale(o, 1)).andExpect(status().isCreated());
+        mockMvc.perform(sale(o, 2)).andExpect(status().isCreated());
+        String today = LocalDate.now(ZoneId.of("Africa/Lusaka")).toString();
+
+        mockMvc.perform(get(T + "/reports").with(o.grace().token()).param("from", today).param("to", today))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totals.tickets").value(2))
+                .andExpect(jsonPath("$.totals.takings").value(500.0))
+                .andExpect(jsonPath("$.byRoute.length()").value(1))
+                .andExpect(jsonPath("$.byRoute[0].tickets").value(2))
+                .andExpect(jsonPath("$.byRoute[0].takings").value(500.0))
+                .andExpect(jsonPath("$.byRoute[0].trips").value(0));   // no trip departs today
+    }
+
+    @Test
+    void aBusCannotBecomeASmallerTypeWhileItsTripsHaveSeatsSoldBeyondIt() throws Exception {
+        Office o = office();
+        TestNetwork net = o.net();
+        call(net.peter(), post("/api/v1/trips/" + o.trip() + "/bus"), "{\"version\":0,\"busId\":\"%s\"}".formatted(net.bus()))
+                .andExpect(status().isOk());
+        id(mockMvc.perform(sale(o, 50)));
+
+        // 40 seats: seat 50 would not exist. Refused, and the trip keeps its 60-seat layout.
+        UUID forty = net.smallBusType(mockMvc, 10);
+        call(net.peter(), put("/api/v1/network/buses/" + net.bus()),
+                "{\"version\":0,\"busTypeId\":\"%s\",\"active\":true}".formatted(forty))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("network-rule"));
+        UUID tripType = jdbc.sql("SELECT bus_type_id FROM trip WHERE id = :t").param("t", o.trip()).query(UUID.class).single();
+        assertThat(tripType).isEqualTo(net.coach());
+
+        // 52 seats: seat 50 still exists, so the change goes through and the trip takes the new layout.
+        UUID fiftyTwo = net.smallBusType(mockMvc, 13);
+        call(net.peter(), put("/api/v1/network/buses/" + net.bus()),
+                "{\"version\":0,\"busTypeId\":\"%s\",\"active\":true}".formatted(fiftyTwo))
+                .andExpect(status().isOk());
+        tripType = jdbc.sql("SELECT bus_type_id FROM trip WHERE id = :t").param("t", o.trip()).query(UUID.class).single();
+        assertThat(tripType).isEqualTo(fiftyTwo);
+    }
+
+    @Test
+    void aTicketCannotBeCancelledOnceTheBusIsDueToHaveLeftEvenIfNobodyPressedDepart() throws Exception {
+        Office o = office();
+        String ticket = id(mockMvc.perform(sale(o, 1)));
+        // Departure time passes; the conductor never marks the trip DEPARTED.
+        int moved = TenantContext.callAs(TenantScope.company(o.net().company()), () ->
+                jdbc.sql("UPDATE trip SET departure_at = now() - interval '3 hours' WHERE id = :t").param("t", o.trip()).update());
+        assertThat(moved).isEqualTo(1);
+
+        call(o.joseph(), post(T + "/tickets/" + ticket + "/cancellation"), "{\"version\":0,\"reason\":\"Changed plans\"}")
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("ticketing-rule"));
+        String status = jdbc.sql("SELECT status FROM ticket WHERE id = :id").param("id", UUID.fromString(ticket))
+                .query(String.class).single();
+        assertThat(status).isEqualTo("ISSUED");
+    }
+
+    @Test
+    void theActivityFeedIsOnlyForPeopleWhoMayReadTheAuditTrail() throws Exception {
+        Office o = office();
+        TestUsers users = new TestUsers(jdbc);
+        // Agents and conductors would see staff-removal reasons, cash differences and passenger names.
+        mockMvc.perform(get("/api/v1/activity").with(o.joseph().token())).andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/activity").with(users.inCompany(Role.CONDUCTOR, o.net().company()).token()))
+                .andExpect(status().isForbidden());
+        // TransitHub staff need the audit permission, not just any role.
+        mockMvc.perform(get("/api/v1/activity").with(users.platform(Role.VERIFICATION_OFFICER).token()))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/activity").with(users.platform(Role.PLATFORM_ADMINISTRATOR).token()))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void ticketListsShowWhoSoldWhatAndAgentsSeeOnlyTheirOwn() throws Exception {
         Office o = office();
         TestUsers.TestUser natasha = new TestUsers(jdbc).inCompany(Role.TICKET_AGENT, o.net().company());
@@ -257,6 +358,35 @@ class TicketOfficeEdgeCasesIntegrationTest {
     // --- fixture ----------------------------------------------------------------
 
     record Office(TestNetwork net, UUID trip, TestUsers.TestUser joseph, TestUsers.TestUser grace) {
+    }
+
+    @FunctionalInterface
+    interface Step {
+        void run() throws Exception;
+    }
+
+    /** Runs the step while another transaction holds a sale's shared locks for one second; returns how long it waited (ms). */
+    private long whileASaleHoldsTheLocksOn(UUID company, UUID trip, UUID shift, Step step) throws Exception {
+        CountDownLatch locked = new CountDownLatch(1);
+        // In the company's scope, as a real sale: row-level security lets only the company lock its rows.
+        Thread sale = new Thread(() -> TenantContext.runAs(TenantScope.company(company), () ->
+                new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+                    jdbc.sql("SELECT id FROM trip WHERE id = :id FOR SHARE").param("id", trip).query(UUID.class).single();
+                    jdbc.sql("SELECT id FROM sales_shift WHERE id = :id FOR SHARE").param("id", shift).query(UUID.class).single();
+                    locked.countDown();
+                    try {
+                        Thread.sleep(1000);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                })));
+        sale.start();
+        assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+        long start = System.nanoTime();
+        step.run();
+        long waited = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+        sale.join();
+        return waited;
     }
 
     private Office office() throws Exception {

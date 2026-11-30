@@ -162,9 +162,20 @@ class SalesService {
 
     Ticket sell(Sale sale) {
         UUID companyId = authorization.requireInCompany(Permission.TICKET_SELL);
-        Shift shift = currentShift().filter(s -> "OPEN".equals(s.status()))
+        Shift shift = lockOpenShift(false)
                 .orElseThrow(() -> new TicketingRuleException("Open your shift before selling."));
         return issue(companyId, sale, shift.id(), null);
+    }
+
+    /**
+     * The agent's open shift, locked until the transaction ends: shared for a sale or a cash
+     * payment on it, exclusive for closing it. So the expected cash stored at closing counts
+     * every sale and payment on the shift, and nothing lands on a shift after it has closed.
+     */
+    Optional<Shift> lockOpenShift(boolean forClosing) {
+        return jdbc.sql("SELECT id FROM sales_shift WHERE agent_user_id = :me AND status = 'OPEN' "
+                        + (forClosing ? "FOR UPDATE" : "FOR SHARE"))
+                .param("me", me()).query(UUID.class).optional().flatMap(this::shift);
     }
 
     /**
@@ -172,7 +183,7 @@ class SalesService {
      * free moves after a trip is cancelled (R2-12, {@code shiftId} null, price carried over).
      */
     Ticket issue(UUID companyId, Sale sale, @Nullable UUID shiftId, @Nullable IssueOverride override) {
-        TripDirectory.Trip trip = trips.find(sale.tripId()).orElseThrow(() -> new TicketingRuleException("Unknown trip."));
+        TripDirectory.Trip trip = trips.findForTicketing(sale.tripId()).orElseThrow(() -> new TicketingRuleException("Unknown trip."));
         if (!trip.scheduled()) {
             throw new TicketingRuleException("This trip has been cancelled or has already left.");
         }

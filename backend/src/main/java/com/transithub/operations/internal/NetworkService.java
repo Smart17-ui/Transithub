@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.transithub.identity.Authorization;
 import com.transithub.identity.Permission;
+import com.transithub.operations.TripTickets;
 import com.transithub.shared.audit.AuditRecorder;
 import com.transithub.shared.id.UuidV7;
 
@@ -63,12 +64,15 @@ class NetworkService {
     private final Authorization authorization;
     private final AuditRecorder audit;
     private final Clock clock;
+    private final List<TripTickets> tickets;
 
-    NetworkService(JdbcClient jdbc, Authorization authorization, AuditRecorder audit, Clock clock) {
+    NetworkService(JdbcClient jdbc, Authorization authorization, AuditRecorder audit, Clock clock,
+                   List<TripTickets> tickets) {
         this.jdbc = jdbc;
         this.authorization = authorization;
         this.audit = audit;
         this.clock = clock;
+        this.tickets = tickets;
     }
 
     // --- stops -----------------------------------------------------------------
@@ -270,6 +274,11 @@ class NetworkService {
     Bus updateBus(UUID id, long version, UUID busTypeId, boolean active) {
         UUID companyId = authorization.requireInCompany(Permission.NETWORK_MANAGE);
         requireBusType(busTypeId);
+        UUID oldType = jdbc.sql("SELECT bus_type_id FROM bus WHERE id = :id").param("id", id).query(UUID.class)
+                .optional().orElseThrow(() -> new NetworkRuleException("Unknown bus."));
+        if (!oldType.equals(busTypeId)) {
+            moveScheduledTripsToType(id, busTypeId);
+        }
         int updated = jdbc.sql("""
                 UPDATE bus SET bus_type_id = :type, active = :active, updated_at = :now, version = version + 1
                  WHERE id = :id AND version = :version
@@ -348,6 +357,34 @@ class NetworkService {
     private Office office(UUID id) {
         return offices().stream().filter(o -> o.id().equals(id)).findFirst()
                 .orElseThrow(() -> new NetworkRuleException("Unknown ticket office."));
+    }
+
+    /**
+     * Release 2 A5: the bus's scheduled trips take its new seat layout, but only if every seat
+     * already sold on them exists in it. The trips are locked first, so no sale on them
+     * (which holds a shared lock on its trip) can slip in between the check and the change.
+     */
+    private void moveScheduledTripsToType(UUID busId, UUID busTypeId) {
+        int seats = jdbc.sql("SELECT seat_count FROM bus_type WHERE id = :id").param("id", busTypeId)
+                .query(Integer.class).single();
+        record TripRow(UUID id, java.time.LocalDate day) {
+        }
+        List<TripRow> trips = jdbc.sql("""
+                SELECT id, service_date FROM trip WHERE bus_id = :bus AND status = 'SCHEDULED' ORDER BY id FOR UPDATE
+                """).param("bus", busId)
+                .query((rs, n) -> new TripRow(rs.getObject("id", UUID.class), rs.getObject("service_date", java.time.LocalDate.class)))
+                .list();
+        for (TripRow trip : trips) {
+            int highest = tickets.stream().mapToInt(t -> t.highestSeatInUse(trip.id())).max().orElse(0);
+            if (highest > seats) {
+                throw new NetworkRuleException("Seat " + highest + " is sold on this bus's trip of " + trip.day()
+                        + ", but the new bus type has only " + seats + " seats. Put another bus on that trip first.");
+            }
+        }
+        jdbc.sql("""
+                UPDATE trip SET bus_type_id = :type, updated_at = :now, version = version + 1
+                 WHERE bus_id = :bus AND status = 'SCHEDULED'
+                """).param("type", busTypeId).param("now", now()).param("bus", busId).update();
     }
 
     private void requireBusType(UUID id) {

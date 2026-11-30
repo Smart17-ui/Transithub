@@ -117,19 +117,30 @@ class ReportService {
                 .query((rs, n) -> new DayRow(rs.getObject("day", LocalDate.class), rs.getInt("tickets"),
                         Kwacha.of(rs.getLong("takings")))).list();
 
+        // Two sides per route, as in the totals: takings are sales made in the period (whatever
+        // the trip's date), so the route rows add up to the headline; trips and seats are the
+        // trips departing in the period.
         List<RouteRow> byRoute = jdbc.sql("""
-                SELECT r.name, count(DISTINCT t.id) FILTER (WHERE t.status <> 'CANCELLED') AS trips,
-                       count(k.id) FILTER (WHERE %s) AS tickets,
-                       coalesce(sum(k.price_ngwee) FILTER (WHERE %s), 0) AS takings,
-                       count(k.id) FILTER (WHERE k.status IN ('ISSUED', 'BOARDED', 'NO_SHOW') AND t.status <> 'CANCELLED') AS seats_sold,
-                       (SELECT coalesce(sum(bt.seat_count), 0) FROM trip t2 JOIN bus_type bt ON bt.id = t2.bus_type_id
-                         WHERE t2.route_id = r.id AND t2.status <> 'CANCELLED'
-                           AND t2.departure_at >= :start AND t2.departure_at < :end) AS seats_offered
-                  FROM route r
-                  JOIN trip t ON t.route_id = r.id AND t.departure_at >= :start AND t.departure_at < :end
-                  LEFT JOIN ticket k ON k.trip_id = t.id
-                 GROUP BY r.id, r.name ORDER BY takings DESC
-                """.formatted(sold, sold)).param("start", start).param("end", end)
+                WITH sales AS (
+                    SELECT t.route_id, count(*) AS tickets, coalesce(sum(k.price_ngwee), 0) AS takings
+                      FROM ticket k JOIN trip t ON t.id = k.trip_id
+                     WHERE %s GROUP BY t.route_id),
+                ops AS (
+                    SELECT t.route_id, count(*) FILTER (WHERE t.status <> 'CANCELLED') AS trips,
+                           coalesce(sum(bt.seat_count) FILTER (WHERE t.status <> 'CANCELLED'), 0) AS seats_offered,
+                           coalesce(sum(s.sold) FILTER (WHERE t.status <> 'CANCELLED'), 0) AS seats_sold
+                      FROM trip t JOIN bus_type bt ON bt.id = t.bus_type_id
+                      LEFT JOIN LATERAL (
+                           SELECT count(*) FILTER (WHERE k.status IN ('ISSUED', 'BOARDED', 'NO_SHOW')) AS sold
+                             FROM ticket k WHERE k.trip_id = t.id) s ON true
+                     WHERE t.departure_at >= :start AND t.departure_at < :end GROUP BY t.route_id)
+                SELECT r.name, coalesce(o.trips, 0) AS trips, coalesce(s.tickets, 0) AS tickets,
+                       coalesce(s.takings, 0) AS takings, coalesce(o.seats_sold, 0) AS seats_sold,
+                       coalesce(o.seats_offered, 0) AS seats_offered
+                  FROM route r LEFT JOIN sales s ON s.route_id = r.id LEFT JOIN ops o ON o.route_id = r.id
+                 WHERE s.route_id IS NOT NULL OR o.route_id IS NOT NULL
+                 ORDER BY takings DESC, r.name
+                """.formatted(sold)).param("start", start).param("end", end)
                 .query((rs, n) -> new RouteRow(rs.getString("name"), rs.getInt("trips"), rs.getInt("tickets"),
                         Kwacha.of(rs.getLong("takings")), rs.getInt("seats_sold"), rs.getInt("seats_offered"))).list();
 

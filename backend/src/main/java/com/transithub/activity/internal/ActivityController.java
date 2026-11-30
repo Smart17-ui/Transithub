@@ -13,13 +13,15 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.transithub.identity.Authorization;
+import com.transithub.identity.Permission;
 import com.transithub.shared.tenancy.TenantContext;
 import com.transithub.shared.tenancy.TenantScope;
 
 /**
  * The notifications centre: what has happened (the audit trail, in plain words on screen)
  * and every message TransitHub sent or is sending, with its delivery status. A company sees
- * only its own (row-level security); TransitHub staff see platform activity.
+ * only its own (row-level security); TransitHub staff see platform activity. Only for people
+ * who may read the audit trail: see {@link #feed}.
  */
 @RestController
 class ActivityController {
@@ -47,8 +49,14 @@ class ActivityController {
     @Transactional(readOnly = true)
     Feed feed(@RequestParam(defaultValue = "40") int limit) {
         TenantScope scope = TenantContext.current();
-        if (!authorization.holdsAnyRole()
-                || (scope.kind() != TenantScope.Kind.COMPANY && scope.kind() != TenantScope.Kind.PLATFORM)) {
+        // The audit trail carries reasons (staff removals, cash differences, refund decisions)
+        // and passenger names: TransitHub needs the audit permission, a company its managers
+        // and supervisors (sales.view), never every role.
+        if (scope.kind() == TenantScope.Kind.PLATFORM) {
+            authorization.require(Permission.AUDIT_VIEW);
+        } else if (scope.kind() == TenantScope.Kind.COMPANY) {
+            authorization.requireInCompany(Permission.SALES_VIEW);
+        } else {
             throw new AccessDeniedException("Notifications are for TransitHub and bus company staff.");
         }
         int n = Math.max(1, Math.min(limit, 200));

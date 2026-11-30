@@ -40,6 +40,18 @@ public class TripDirectory {
         this.jdbc = jdbc;
     }
 
+    /**
+     * The trip, held with a shared lock until the caller's transaction ends: for issuing a
+     * ticket on it. Sales don't block each other (the seat exclusion constraint settles
+     * seats), but a trip change (cancelling, ending its timetable, changing the bus) waits
+     * for them, and they wait for it. Needs a transaction.
+     */
+    public Optional<Trip> findForTicketing(UUID tripId) {
+        boolean exists = jdbc.sql("SELECT id FROM trip WHERE id = :id FOR SHARE").param("id", tripId)
+                .query(UUID.class).optional().isPresent();
+        return exists ? find(tripId) : Optional.empty();
+    }
+
     public Optional<Trip> find(UUID tripId) {
         record Head(UUID id, UUID companyId, UUID routeId, String routeName, LocalDate serviceDate, Instant departureAt,
                     String status, UUID busTypeId, int rows, String columns, int seats, @Nullable String bus) {

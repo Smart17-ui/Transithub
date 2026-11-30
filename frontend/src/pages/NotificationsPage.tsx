@@ -1,8 +1,8 @@
-import { Badge, Group, Paper, Stack, Table, Tabs, Text } from '@mantine/core'
+import { Alert, Badge, Group, Paper, Stack, Table, Tabs, Text } from '@mantine/core'
 import { useQuery } from '@tanstack/react-query'
 import { IconBell, IconMail, IconMessage } from '@tabler/icons-react'
 import { api } from '../api/client'
-import { ApiError } from '../components/common'
+import { ApiError, useMe } from '../components/common'
 import { PageHeader } from '../components/PageHeader'
 import { ago, messageLabel, sentence } from '../lib/activity'
 
@@ -17,7 +17,10 @@ const statusBadge: Record<string, { label: string; color: string }> = {
 }
 
 export function NotificationsPage({ token }: { token: string }) {
-  const feed = useQuery({ queryKey: ['activity', 200], queryFn: () => api.activity(token, 200), refetchInterval: 30_000 })
+  const { can } = useMe(token)
+  const allowed = can('audit.view') || can('sales.view')
+  const feed = useQuery({ queryKey: ['activity', 200], queryFn: () => api.activity(token, 200), enabled: allowed, refetchInterval: 30_000 })
+  if (!allowed) return <Alert color="red" title="Managers only">The activity record is for managers, supervisors and TransitHub's auditors.</Alert>
   return (
     <Stack gap="lg">
       <PageHeader icon={IconBell} section="Workspace" title="Notifications"

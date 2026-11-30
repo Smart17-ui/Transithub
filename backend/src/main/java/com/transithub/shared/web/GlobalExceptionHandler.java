@@ -230,8 +230,15 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             if (current instanceof ConstraintViolationException violation) {
                 return Optional.ofNullable(violation.getConstraintName());
             }
-            // Plain JDBC (JdbcClient): PostgreSQL names the constraint in the message,
-            // e.g. duplicate key value violates unique constraint "uq_bus_registration".
+            // Plain JDBC (JdbcClient): PostgreSQL sends the constraint as its own field, whatever
+            // language the server writes its messages in.
+            if (current instanceof org.postgresql.util.PSQLException psql && psql.getSQLState() != null
+                    && psql.getSQLState().startsWith("23") && psql.getServerErrorMessage() != null
+                    && psql.getServerErrorMessage().getConstraint() != null) {
+                return Optional.of(psql.getServerErrorMessage().getConstraint());
+            }
+            // Fallback: the English message, e.g.
+            // duplicate key value violates unique constraint "uq_bus_registration".
             if (current instanceof java.sql.SQLException sql && sql.getSQLState() != null
                     && sql.getSQLState().startsWith("23") && sql.getMessage() != null) {
                 java.util.regex.Matcher name = CONSTRAINT_IN_MESSAGE.matcher(sql.getMessage());
