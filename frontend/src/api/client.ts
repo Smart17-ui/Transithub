@@ -2,7 +2,7 @@ import type {
   CompanyStaffMember, Overview, ActivityFeed, SalesReport, Refund, ShiftReview, Fare, RefundPolicy, SalesShift, SeatMap, Ticket, SaleInput, Timetable, TripSummary, NetworkStop, NetworkRoute, BusType, Bus, TicketOffice,
   DraftSnapshot, QuarantinedItem, SyncConflict, StaffUser, Application, ApplicationSummary, AssessmentOutcome, AuditPage, Company, CompanyDetails, Declaration, DecisionSummary, DuplicateFlag, Enquiry, EnquiryPage, EvidenceType, Me, NewEnquiry,
   Registration, RegistrationList, RegistrationStatus, RegistryResult, RegistrySource, RepresentativeInput, StaffMember,
-  VerificationSummary, OnlineSalesSettings, PayoutAccount, PayoutMethod, PayoutReview, CommissionRate, TripOffer,
+  VerificationSummary, OnlineSalesSettings, PayoutAccount, PayoutMethod, PayoutReview, CommissionRate, TripOffer, PublicSeatMap, HoldPassenger, OnlineBooking,
 } from './types'
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL || ''
@@ -57,9 +57,17 @@ async function request<T>(path: string, token: string, init: RequestInit = {}): 
   return (await send(path, token, init)).json() as Promise<T>
 }
 
-/** A GET for visitors who are not signed in (the public marketplace). */
-async function publicGet<T>(path: string): Promise<T> {
-  const response = await fetch(`${baseUrl}${path}`, { headers: { Accept: 'application/json' } })
+/** A GET for visitors who are not signed in (the public marketplace and online bookings). */
+async function publicGet<T>(path: string, headers: Record<string, string> = {}): Promise<T> {
+  return publicSend<T>(path, 'GET', undefined, headers)
+}
+
+async function publicSend<T>(path: string, method: 'GET' | 'POST', body?: unknown, headers: Record<string, string> = {}): Promise<T> {
+  const response = await fetch(`${baseUrl}${path}`, {
+    method,
+    headers: { Accept: 'application/json', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  })
   if (!response.ok) {
     const body = await response.json().catch(() => null) as { detail?: string; title?: string; code?: string } | null
     throw new ApiProblem(body?.detail || body?.title || `Request failed (${response.status})`, response.status, body?.code)
@@ -210,6 +218,14 @@ export const api = {
   publicTowns: () => publicGet<string[]>('/api/v1/public/towns'),
   publicTrips: (from: string, to: string, date: string) =>
     publicGet<TripOffer[]>(`/api/v1/public/trips?${new URLSearchParams({ from, to, date })}`),
+  publicSeatMap: (tripId: string, from: number, to: number) =>
+    publicGet<PublicSeatMap>(`/api/v1/public/trips/${encodeURIComponent(tripId)}/seats?from=${from}&to=${to}`),
+  holdSeats: (body: { tripId: string; fromPosition: number; toPosition: number; phone: string; passengers: HoldPassenger[] }) =>
+    publicSend<{ booking: OnlineBooking; accessToken: string }>('/api/v1/public/bookings', 'POST', body),
+  publicBooking: (id: string, token: string) =>
+    publicGet<OnlineBooking>(`/api/v1/public/bookings/${encodeURIComponent(id)}`, { 'X-Booking-Token': token }),
+  releaseBooking: (id: string, token: string) =>
+    publicSend<OnlineBooking>(`/api/v1/public/bookings/${encodeURIComponent(id)}/release`, 'POST', {}, { 'X-Booking-Token': token }),
 
   // Website enquiries
   /** Sent by visitors who are not signed in, so no token is attached. */

@@ -20,6 +20,8 @@ class TicketingConstraints implements ConstraintViolationProblemMapper {
         return Optional.ofNullable(switch (constraint) {
             case "ex_ticket_seat" -> ProblemCodes.problem(HttpStatus.CONFLICT, "Seat taken",
                     "Someone has just sold this seat for part of this journey. Choose another seat.", SEAT_TAKEN);
+            case "ex_seat_claim" -> ProblemCodes.problem(HttpStatus.CONFLICT, "Seat taken",
+                    "Someone has just taken this seat for part of this journey. Choose another seat.", SEAT_TAKEN);
             case "uq_ticket_payment_reference" -> ProblemCodes.problem(HttpStatus.CONFLICT, "Payment already used",
                     "This mobile-money transaction ID is already on another ticket. Check the ID on the passenger's phone.",
                     "payment-reference-used");

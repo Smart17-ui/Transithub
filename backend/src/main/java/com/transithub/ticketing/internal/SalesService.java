@@ -144,13 +144,7 @@ class SalesService {
         authorization.requireInCompany(Permission.NETWORK_VIEW);
         TripDirectory.Trip trip = trips.find(tripId).orElseThrow(() -> new TicketingRuleException("Unknown trip."));
         requireStretch(trip, from, to);
-        List<Integer> taken = jdbc.sql("""
-                SELECT DISTINCT seat_number FROM ticket
-                 WHERE trip_id = :trip AND status IN ('ISSUED', 'BOARDED')
-                   AND int4range(from_position, to_position) && int4range(:from, :to)
-                 ORDER BY seat_number
-                """)
-                .param("trip", tripId).param("from", from).param("to", to).query(Integer.class).list();
+        List<Integer> taken = takenSeats(tripId, from, to);
         return new SeatMap(trip.id(), trip.routeName(), trip.departureAt(), trip.status(), trip.seatRows(),
                 trip.seatColumns(), trip.seatCount(), taken, trip.stops(),
                 fares.priceNgwee(trip.routeId(), from, to, "ADULT").map(Kwacha::of).orElse(null),
@@ -392,13 +386,27 @@ class SalesService {
 
     // --- helpers ---------------------------------------------------------------
 
-    private static void requireStretch(TripDirectory.Trip trip, int from, int to) {
+    static void requireStretch(TripDirectory.Trip trip, int from, int to) {
         if (from < 0 || to <= from || to >= trip.stops().size()) {
             throw new TicketingRuleException("Choose where the passenger boards and a later stop where they get off.");
         }
     }
 
-    private boolean requiresPassengerId(UUID routeId) {
+    /**
+     * Seats taken for any part of the stretch: by a ticket, or held by an online passenger
+     * who is paying (Release 3 §5.2). One inventory for every channel (BP-03 B, C).
+     */
+    List<Integer> takenSeats(UUID tripId, int from, int to) {
+        return jdbc.sql("""
+                SELECT DISTINCT seat_number FROM seat_claim
+                 WHERE trip_id = :trip AND active AND (expires_at IS NULL OR expires_at > clock_timestamp())
+                   AND int4range(from_position, to_position) && int4range(:from, :to)
+                 ORDER BY seat_number
+                """)
+                .param("trip", tripId).param("from", from).param("to", to).query(Integer.class).list();
+    }
+
+    boolean requiresPassengerId(UUID routeId) {
         return jdbc.sql("SELECT requires_passenger_id FROM route WHERE id = :id").param("id", routeId)
                 .query(Boolean.class).optional().orElse(false);
     }

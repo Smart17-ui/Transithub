@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { ActionIcon, Autocomplete, Badge, Button, Group, Paper, Stack, Text, TextInput } from '@mantine/core'
 import { useQuery } from '@tanstack/react-query'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { IconArrowsExchange, IconBus, IconMapPin } from '@tabler/icons-react'
 import { api } from '../api/client'
 import type { TripOffer } from '../api/types'
@@ -110,7 +110,8 @@ function Offer({ offer: o }: { offer: TripOffer }) {
         {o.freeSeats === 0
           ? <Badge color="gray" variant="light">Full</Badge>
           : <Badge color={o.freeSeats <= 5 ? 'orange' : 'teal'} variant="light">{o.freeSeats} seat{o.freeSeats === 1 ? '' : 's'} left</Badge>}
-        <Button mt="xs" radius="xl" color="teal" disabled>Booking opens soon</Button>
+        <Button mt="xs" radius="xl" color="teal" disabled={o.freeSeats === 0} component={Link}
+          to={`/find-a-bus/${o.tripId}?from=${o.fromPosition}&to=${o.toPosition}`}>Choose seats</Button>
       </div>
     </Paper>
   )

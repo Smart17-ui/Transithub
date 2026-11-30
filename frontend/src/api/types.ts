@@ -445,3 +445,18 @@ export type TripOffer = {
   adultFare: number; childFare: number | null; freeSeats: number; seatCount: number
   requiresPassengerId: boolean; onlineClosesAt: string
 }
+
+/** Release 3 §5.2: the live seat map of a stretch on sale online. */
+export type PublicSeatMap = {
+  tripId: string; companyName: string; routeName: string; fromStop: string; toStop: string; departsAt: string; arrivesAt: string
+  seatRows: number; seatColumns: string; seatCount: number; taken: number[]
+  adultFare: number; childFare: number | null; requiresPassengerId: boolean; onlineClosesAt: string
+  holdMinutes: number; maxSeats: number
+}
+export type HoldPassenger = { seatNumber: number; name: string; type: 'ADULT' | 'CHILD'; idNumber: string | null }
+export type OnlineBooking = {
+  id: string; reference: string; status: 'HELD' | 'PAYING' | 'PAID' | 'EXPIRED' | 'FAILED' | 'RELEASED'
+  tripId: string; companyName: string; routeName: string; fromStop: string; toStop: string; departsAt: string; arrivesAt: string
+  seats: { seatNumber: number; name: string; type: 'ADULT' | 'CHILD'; price: number }[]
+  total: number; heldUntil: string; contactPhone: string; version: number
+}

@@ -104,10 +104,10 @@ class MarketplacePublisher {
                 """).param("today", today).update();
         jdbc.sql("""
                 INSERT INTO marketplace_seat_use (trip_id, seat_number, from_position, to_position)
-                SELECT k.trip_id, k.seat_number, k.from_position, k.to_position
-                  FROM ticket k JOIN marketplace_trip mt ON mt.trip_id = k.trip_id
-                 WHERE k.status IN ('ISSUED', 'BOARDED')
-                """).update();
+                SELECT c.trip_id, c.seat_number, c.from_position, c.to_position
+                  FROM seat_claim c JOIN marketplace_trip mt ON mt.trip_id = c.trip_id
+                 WHERE c.active AND (c.expires_at IS NULL OR c.expires_at > :now)
+                """).param("now", now).update();
         return trips;
     }
 
