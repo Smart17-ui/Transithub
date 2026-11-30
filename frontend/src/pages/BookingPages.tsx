@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  Alert, Badge, Button, Group, Paper, SegmentedControl, SimpleGrid, Stack, Text, TextInput, Title,
+  Badge, Button, Group, Loader, Paper, SegmentedControl, SimpleGrid, Stack, Text, TextInput, Title,
 } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
@@ -155,15 +155,23 @@ export function BookingPage() {
       <section className="landing-section" aria-label="Booking">
         {booking.error && <ApiError error={booking.error} />}
         {release.error && <ApiError error={release.error} />}
-        {b && <BookingSummary b={b} onRelease={() => release.mutate()} releasing={release.isPending}
-          onExpired={() => qc.invalidateQueries({ queryKey: ['public-booking', id] })} />}
+        {b && <BookingSummary b={b} token={token} onRelease={() => release.mutate()} releasing={release.isPending}
+          onChanged={(next) => next ? qc.setQueryData(['public-booking', id], next) : qc.invalidateQueries({ queryKey: ['public-booking', id] })} />}
       </section>
     </PublicPage>
   )
 }
 
-function BookingSummary({ b, onRelease, releasing, onExpired }: { b: OnlineBooking; onRelease: () => void; releasing: boolean; onExpired: () => void }) {
-  const left = useCountdown(b.status === 'HELD' ? b.heldUntil : null, onExpired)
+function BookingSummary({ b, token, onRelease, releasing, onChanged }: {
+  b: OnlineBooking; token: string; onRelease: () => void; releasing: boolean; onChanged: (next?: OnlineBooking) => void
+}) {
+  const left = useCountdown(b.status === 'HELD' ? b.heldUntil : null, () => onChanged())
+  // While the prompt is on the payer's phone, ask every few seconds; TransitHub asks the provider.
+  useEffect(() => {
+    if (b.status !== 'PAYING') return
+    const timer = setInterval(() => { api.checkBooking(b.id, token).then(onChanged).catch(() => undefined) }, 4000)
+    return () => clearInterval(timer)
+  }, [b.status, b.id, token]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
       <Paper className="panel" radius="lg" p="lg">
@@ -185,10 +193,34 @@ function BookingSummary({ b, onRelease, releasing, onExpired }: { b: OnlineBooki
         {b.status === 'HELD' && (
           <Stack gap="sm">
             <Group gap="xs"><IconClockHour4 size={18} /><Text fw={700}>Your seats are held for {left}</Text></Group>
-            <Alert color="teal" variant="light" title="Payment opens soon">
-              Paying with MTN MoMo or Airtel Money is being switched on. Until then, your seats are released when the time runs out.
-            </Alert>
+            <PayForm b={b} token={token} onPaying={onChanged} />
             <Button variant="subtle" color="gray" w="fit-content" loading={releasing} onClick={onRelease}>Let these seats go</Button>
+          </Stack>
+        )}
+        {b.status === 'PAYING' && (
+          <Stack gap="sm" align="flex-start">
+            <Group gap="xs"><Loader size="sm" color="teal" /><Text fw={700}>Approve the payment on your phone</Text></Group>
+            <Text size="sm" c="dimmed">Enter your PIN when the {kwacha(b.total)} prompt appears. This page updates by itself; keep it open.</Text>
+          </Stack>
+        )}
+        {b.status === 'PAID' && (
+          <Stack gap="sm">
+            <Text fw={700} c="teal">Paid. Your tickets are confirmed.</Text>
+            <Text size="sm">Your tickets are on their way by SMS to {b.contactPhone}. Show them, or this booking reference, when you board.</Text>
+          </Stack>
+        )}
+        {b.status === 'REFUND_DUE' && (
+          <Stack gap="sm">
+            <Text fw={700}>Your payment came in after the bus filled up</Text>
+            <Text size="sm" c="dimmed">You will get {kwacha(b.total)} back in full, to the number you paid from. We have sent you an SMS.</Text>
+            <Button component={Link} to="/find-a-bus" color="teal" radius="xl" w="fit-content">Find another bus</Button>
+          </Stack>
+        )}
+        {b.status === 'FAILED' && (
+          <Stack gap="sm">
+            <Text fw={700}>The payment didn't go through in time</Text>
+            <Text size="sm" c="dimmed">Nothing was charged, and the seats are back on sale.</Text>
+            <Button component={Link} to="/find-a-bus" color="teal" radius="xl" w="fit-content">Try again</Button>
           </Stack>
         )}
         {(b.status === 'EXPIRED' || b.status === 'RELEASED') && (
@@ -203,10 +235,44 @@ function BookingSummary({ b, onRelease, releasing, onExpired }: { b: OnlineBooki
   )
 }
 
+type Network = 'MTN_MOMO' | 'AIRTEL_MONEY' | 'ZAMTEL_MONEY'
+const NETWORKS: { value: Network; label: string }[] = [
+  { value: 'MTN_MOMO', label: 'MTN MoMo' }, { value: 'AIRTEL_MONEY', label: 'Airtel Money' }, { value: 'ZAMTEL_MONEY', label: 'Zamtel Money' },
+]
+/** The network a Zambian number belongs to: MTN 096/076, Airtel 097/077, Zamtel 095/075. */
+const networkOf = (phone: string): Network | null => {
+  const local = phone.replace(/[\s()-]/g, '').replace(/^\+?260/, '0')
+  return /^0(96|76)/.test(local) ? 'MTN_MOMO' : /^0(97|77)/.test(local) ? 'AIRTEL_MONEY' : /^0(95|75)/.test(local) ? 'ZAMTEL_MONEY' : null
+}
+
+/** Only the network and the payer's number are chosen here: the amount and where the money goes are TransitHub's. */
+function PayForm({ b, token, onPaying }: { b: OnlineBooking; token: string; onPaying: (next: OnlineBooking) => void }) {
+  const [payer, setPayer] = useState(b.contactPhone)
+  const detected = networkOf(payer)
+  const [network, setNetwork] = useState<Network>(detected ?? 'MTN_MOMO')
+  useEffect(() => { if (detected) setNetwork(detected) }, [detected])
+  const pay = useMutation({
+    mutationFn: () => api.payBooking(b.id, token, network, payer.trim() === b.contactPhone ? null : payer.trim()),
+    onSuccess: onPaying,
+  })
+  return (
+    <Stack gap="sm">
+      <Text fw={700}>Pay {kwacha(b.total)} with mobile money</Text>
+      <SegmentedControl fullWidth value={network} onChange={(v) => setNetwork(v as Network)} data={NETWORKS} />
+      <TextInput label="Number paying" value={payer} onChange={(e) => setPayer(e.currentTarget.value)}
+        description="You'll get a prompt on this phone to approve the payment." error={detected && detected !== network ? 'This number is on another network' : undefined} />
+      {pay.error && <ApiError error={pay.error} />}
+      <Button color="teal" radius="xl" size="md" loading={pay.isPending} disabled={!payer.trim() || (!!detected && detected !== network)} onClick={() => pay.mutate()}>
+        Pay {kwacha(b.total)}
+      </Button>
+    </Stack>
+  )
+}
+
 function StatusBadge({ status }: { status: OnlineBooking['status'] }) {
   const s = ({
     HELD: ['Seats held', 'teal'], PAYING: ['Waiting for payment', 'orange'], PAID: ['Paid', 'green'],
-    EXPIRED: ['Expired', 'gray'], FAILED: ['Payment failed', 'red'], RELEASED: ['Released', 'gray'],
+    EXPIRED: ['Expired', 'gray'], FAILED: ['Payment failed', 'red'], RELEASED: ['Released', 'gray'], REFUND_DUE: ['Refund on its way', 'orange'],
   } as const)[status]
   return <Badge color={s[1]} variant="light" size="lg">{s[0]}</Badge>
 }

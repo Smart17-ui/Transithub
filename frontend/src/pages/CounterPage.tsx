@@ -150,7 +150,7 @@ function SaleForm({ token, trip, map, from, to, seat, onSold }: {
   const qc = useQueryClient()
   const [type, setType] = useState<'ADULT' | 'CHILD'>('ADULT')
   const [form, setForm] = useState({ name: '', phone: '', idNumber: '', reference: '' })
-  const [method, setMethod] = useState<'CASH' | 'MTN_MOMO' | 'AIRTEL_MONEY'>('CASH')
+  const [method, setMethod] = useState<'CASH' | 'MTN_MOMO' | 'AIRTEL_MONEY' | 'ZAMTEL_MONEY'>('CASH')
   const [receipt, setReceipt] = useState<string | null>(null)
   // One key per attempt: a retry after a network drop (or a 5xx, which the server does not
   // store) reuses it, so it can never sell twice. Once the server has refused the sale (4xx),
@@ -195,11 +195,11 @@ function SaleForm({ token, trip, map, from, to, seat, onSold }: {
         {map.requiresPassengerId && type === 'ADULT' && <TextInput label="NRC or passport number" required value={form.idNumber} onChange={(e) => setForm({ ...form, idNumber: e.currentTarget.value })} />}
       </SimpleGrid>
       <SegmentedControl mt="md" fullWidth value={method} onChange={(v) => setMethod(v as typeof method)}
-        data={[{ value: 'CASH', label: 'Cash' }, { value: 'MTN_MOMO', label: 'MTN MoMo' }, { value: 'AIRTEL_MONEY', label: 'Airtel Money' }]} />
+        data={[{ value: 'CASH', label: 'Cash' }, { value: 'MTN_MOMO', label: 'MTN MoMo' }, { value: 'AIRTEL_MONEY', label: 'Airtel Money' }, { value: 'ZAMTEL_MONEY', label: 'Zamtel Money' }]} />
       {method !== 'CASH' && (
         <TextInput mt="sm" label="Transaction ID" required placeholder="From the payment message on the passenger's phone"
           value={form.reference} onChange={(e) => setForm({ ...form, reference: e.currentTarget.value })}
-          description={`Check that ${price != null ? kwacha(price) : 'the fare'} reached your company's ${method === 'MTN_MOMO' ? 'MoMo' : 'Airtel Money'} account first.`} />
+          description={`Check that ${price != null ? kwacha(price) : 'the fare'} reached your company's ${method === 'MTN_MOMO' ? 'MoMo' : method === 'AIRTEL_MONEY' ? 'Airtel Money' : 'Zamtel Money'} account first.`} />
       )}
       <Checkbox mt="md" label="This was sold on a manual receipt while TransitHub was offline" checked={receipt !== null}
         onChange={(e) => setReceipt(e.currentTarget.checked ? '' : null)} />

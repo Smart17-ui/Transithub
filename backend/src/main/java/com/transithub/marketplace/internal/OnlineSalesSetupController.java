@@ -45,7 +45,8 @@ class OnlineSalesSetupController {
                                 @NotBlank @Size(max = 200) String holderName) {
     }
 
-    record Decision(@NotNull Long version, boolean verify, @Nullable @Size(max = 2000) String note) {
+    record Decision(@NotNull Long version, boolean verify, @Nullable @Size(max = 2000) String note,
+                    @Nullable @Size(max = 200) String phoneConfirmedWith) {
     }
 
     record RateRequest(@NotNull BigDecimal ratePercent) {
@@ -78,7 +79,7 @@ class OnlineSalesSetupController {
 
     @PostMapping("/api/v1/payout-accounts/{id}/decision")
     OnlineSalesSetupService.Review decide(@PathVariable UUID id, @Valid @RequestBody Decision r) {
-        return setup.decide(id, r.version(), r.verify(), r.note());
+        return setup.decide(id, r.version(), r.verify(), r.note(), r.phoneConfirmedWith());
     }
 
     @GetMapping("/api/v1/commission-rates")

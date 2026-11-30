@@ -14,6 +14,9 @@ spring:
     locations: classpath:db/migration
 
 transithub:
+  payments:
+    # LOCAL DEVELOPMENT ONLY: the test provider; no money moves. Never set in production.
+    provider: simulated
   identity:
     # LOCAL DEVELOPMENT ONLY: new staff and approved companies are not asked to set up an
     # authenticator app, so testing is quicker. People who already have one keep it.

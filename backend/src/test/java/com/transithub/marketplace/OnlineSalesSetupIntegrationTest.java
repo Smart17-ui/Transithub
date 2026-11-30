@@ -76,8 +76,23 @@ class OnlineSalesSetupIntegrationTest {
                 .andExpect(jsonPath("$[?(@.account.id == '%s')].companyId".formatted(first)).value(company.toString()));
         call(ruth, post("/api/v1/payout-accounts/" + first + "/decision"), "{\"version\":0,\"verify\":false}")
                 .andExpect(status().isUnprocessableContent());
+        // R3-13: every administrator and the primary contact were alerted to the change.
+        Long alerts = jdbc.sql("SELECT count(*) FROM notification_outbox WHERE template = 'payout.changed' AND company_id = :c"
+                        + " AND recipient_user_id IN (:admin, :contact)")
+                .param("c", company).param("admin", mutale.id().toString()).param("contact", "company-contact:" + company)
+                .query(Long.class).single();
+        assertThat(alerts).isEqualTo(2);
+        // R3-13: no verification without phoning the company on the number from its application.
+        jdbc.sql("UPDATE companies SET contact_phone = '+260 211 250 000' WHERE id = :c").param("c", company).update();
         call(ruth, post("/api/v1/payout-accounts/" + first + "/decision"), "{\"version\":0,\"verify\":true}")
-                .andExpect(status().isOk()).andExpect(jsonPath("$.account.status").value("VERIFIED"));
+                .andExpect(status().isUnprocessableContent()).andExpect(jsonPath("$.code").value("online-sales-rule"));
+        call(ruth, post("/api/v1/payout-accounts/" + first + "/decision"),
+                "{\"version\":0,\"verify\":true,\"phoneConfirmedWith\":\"Mutale Phiri, director\"}")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.account.status").value("VERIFIED"))
+                .andExpect(jsonPath("$.companyPhone").value("+260 211 250 000"));
+        String called = jdbc.sql("SELECT phone_check_number FROM company_payout_account WHERE id = :id")
+                .param("id", UUID.fromString(first)).query(String.class).single();
+        assertThat(called).isEqualTo("+260 211 250 000");
         Long told = jdbc.sql("SELECT count(*) FROM notification_outbox WHERE recipient_user_id = :u AND template = 'payout.verified'")
                 .param("u", mutale.id().toString()).query(Long.class).single();
         assertThat(told).isEqualTo(1);

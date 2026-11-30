@@ -44,7 +44,7 @@ class SalesService {
 
     static final ZoneId ZAMBIA = ZoneId.of("Africa/Lusaka");
 
-    enum PaymentMethod { CASH, MTN_MOMO, AIRTEL_MONEY }
+    enum PaymentMethod { CASH, MTN_MOMO, AIRTEL_MONEY, ZAMTEL_MONEY }
 
     record Shift(UUID id, UUID officeId, String officeName, String status, Instant openedAt, int ticketsSold,
                  BigDecimal cashIn, BigDecimal cashOut, BigDecimal mobileMoney, long version) {
@@ -125,7 +125,7 @@ class SalesService {
                        (SELECT coalesce(sum(r.amount_ngwee), 0) FROM refund r
                          WHERE r.paid_shift_id = s.id AND r.paid_method = 'CASH') AS cash_out,
                        (SELECT coalesce(sum(t.price_ngwee), 0) FROM ticket t
-                         WHERE t.shift_id = s.id AND t.payment_method IN ('MTN_MOMO', 'AIRTEL_MONEY')) AS mobile
+                         WHERE t.shift_id = s.id AND t.payment_method IN ('MTN_MOMO', 'AIRTEL_MONEY', 'ZAMTEL_MONEY')) AS mobile
                   FROM sales_shift s JOIN ticket_office o ON o.id = s.office_id
                  WHERE s.id = :id
                 """)
@@ -221,11 +221,13 @@ class SalesService {
                 }
                 reference = reference.toUpperCase(Locale.ROOT).replaceAll("\\s+", "");
             }
-            price = fares.priceNgwee(trip.routeId(), sale.fromPosition(), sale.toPosition(), type)
+            price = override != null && override.online() != null ? override.online().priceNgwee()
+                    : fares.priceNgwee(trip.routeId(), sale.fromPosition(), sale.toPosition(), type)
                     .orElseThrow(() -> new TicketingRuleException("No " + type.toLowerCase(Locale.ROOT) + " fare is set from "
                             + trip.stopAt(sale.fromPosition()).orElseThrow().name() + " to "
                             + trip.stopAt(sale.toPosition()).orElseThrow().name() + ". Ask your Operations Manager."));
         }
+        OnlineIssue online = override == null ? null : override.online();
 
         UUID id = UuidV7.generate();
         long number = jdbc.sql("SELECT nextval('ticket_reference_seq')").query(Long.class).single();
@@ -234,32 +236,52 @@ class SalesService {
                 INSERT INTO ticket (id, company_id, reference, trip_id, from_position, to_position, seat_number,
                                     passenger_name, passenger_phone, passenger_id_number, passenger_type, price_ngwee,
                                     payment_method, payment_reference, manual_receipt_number, shift_id, sold_by, sold_at,
-                                    moved_from_ticket_id)
+                                    moved_from_ticket_id, channel, booking_id, commission_ngwee)
                 VALUES (:id, :c, :ref, :trip, :from, :to, :seat, :name, :phone, :idNumber, :type, :price, :method,
-                        :payRef, :receipt, :shift, :by, :now, :movedFrom)
+                        :payRef, :receipt, :shift, :by, :now, :movedFrom, :channel, :booking, :commission)
                 """)
                 .param("id", id).param("c", companyId).param("ref", ticketReference).param("trip", trip.id())
                 .param("from", sale.fromPosition()).param("to", sale.toPosition()).param("seat", sale.seatNumber())
                 .param("name", name).param("phone", phone).param("idNumber", idNumber).param("type", type)
                 .param("price", price).param("method", method).param("payRef", reference)
                 .param("receipt", override == null ? null : override.manualReceiptNumber())
-                .param("shift", shiftId).param("by", me()).param("now", now())
+                .param("shift", shiftId).param("by", online != null ? ONLINE_SELLER : me()).param("now", now())
                 .param("movedFrom", override == null ? null : override.movedFrom())
+                .param("channel", online != null ? "ONLINE" : "COUNTER")
+                .param("booking", online == null ? null : online.bookingId())
+                .param("commission", online == null ? 0L : online.commissionNgwee())
                 .update();
         audit.record(override != null && override.movedFrom() != null ? "ticket.moved-in"
-                        : backCapture ? "ticket.back-captured" : "ticket.sold", "Ticket", id, companyId, null,
+                        : backCapture ? "ticket.back-captured" : online != null ? "ticket.sold-online" : "ticket.sold",
+                "Ticket", id, companyId, null,
                 Map.of("reference", ticketReference, "tripId", trip.id().toString(), "seat", sale.seatNumber(),
                         "price", Kwacha.of(price).toPlainString(), "paymentMethod", method));
-        Ticket ticket = ticket(id).orElseThrow();
+        Ticket ticket = find("t.id = :key", id).getFirst();
         if (phone != null) {
             outbox.enqueue("ticket:" + id, "ticket.issued", smsParameters(ticket), companyId);
         }
         return ticket;
     }
 
-    /** For back-capture and free moves: what differs from a normal counter sale. */
-    record IssueOverride(@Nullable String manualReceiptNumber, @Nullable UUID movedFrom, long priceNgwee) {
+    /** For back-capture, free moves and online sales: what differs from a normal counter sale. */
+    record IssueOverride(@Nullable String manualReceiptNumber, @Nullable UUID movedFrom, long priceNgwee,
+                         @Nullable OnlineIssue online) {
+
+        IssueOverride(@Nullable String manualReceiptNumber, @Nullable UUID movedFrom, long priceNgwee) {
+            this(manualReceiptNumber, movedFrom, priceNgwee, null);
+        }
     }
+
+    /**
+     * An online sale (Release 3 §5.3): paid through the payment provider, at the price held
+     * with the booking, sold by "TransitHub online", with TransitHub's commission at the time
+     * of sale (R3-7).
+     */
+    record OnlineIssue(UUID bookingId, long priceNgwee, long commissionNgwee) {
+    }
+
+    /** The seller recorded on online tickets (V28): a disabled account nobody signs in as. */
+    static final UUID ONLINE_SELLER = UUID.fromString("00000000-0000-7000-8000-000000000001");
 
     // --- tickets ---------------------------------------------------------------
 

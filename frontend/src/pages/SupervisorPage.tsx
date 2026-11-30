@@ -45,6 +45,8 @@ function Refunds({ token, myName }: { token: string; myName: string | null }) {
                 <Text fw={700}>{kwacha(r.amount)} to {r.passengerName}</Text>
                 <Text size="xs" c="dimmed">Ticket {r.ticketReference} (paid {kwacha(r.ticketPrice)}) · asked by {r.requestedBy} at {timeOf(r.requestedAt)}</Text>
                 {r.basis === 'TRIP_CANCELLED' && <Badge mt={4} size="xs" variant="light" color="orange">We cancelled the trip: full refund</Badge>}
+                {r.basis === 'LATE_PAYMENT' && <Badge mt={4} size="xs" variant="light" color="orange">Paid online after the bus filled up: full refund</Badge>}
+                {r.payToPhone && <Text size="xs" c="dimmed">Paid online: refund only to {r.payToPhone}</Text>}
               </div>
               {r.requestedBy === myName ? <Text size="xs" c="dimmed">Your own request: another supervisor approves it.</Text> : (
                 <Group gap="xs">
@@ -118,7 +120,7 @@ function CashUp({ token, shift, onDone }: { token: string; shift: ShiftReview; o
             <Table.Tbody>
               {shift.mobilePayments.map((m) => (
                 <Table.Tr key={m.ticketReference}><Table.Td><Text size="xs" ff="monospace">{m.reference}</Text></Table.Td>
-                  <Table.Td><Text size="xs">{m.method === 'MTN_MOMO' ? 'MTN MoMo' : 'Airtel Money'}</Text></Table.Td>
+                  <Table.Td><Text size="xs">{m.method === 'MTN_MOMO' ? 'MTN MoMo' : m.method === 'AIRTEL_MONEY' ? 'Airtel Money' : 'Zamtel Money'}</Text></Table.Td>
                   <Table.Td><Text size="xs">{kwacha(m.amount)}</Text></Table.Td><Table.Td><Text size="xs" c="dimmed">{m.ticketReference}</Text></Table.Td></Table.Tr>
               ))}
             </Table.Tbody>

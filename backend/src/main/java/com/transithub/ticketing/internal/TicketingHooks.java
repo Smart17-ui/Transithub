@@ -76,6 +76,9 @@ class TicketingHooks implements TripTickets, RecipientDirectory {
 
     @Override
     public Optional<Contact> find(String recipient) {
+        if (recipient.startsWith("booking:")) {
+            return booking(recipient.substring("booking:".length()));
+        }
         if (!recipient.startsWith("ticket:")) {
             return Optional.empty();
         }
@@ -89,5 +92,22 @@ class TicketingHooks implements TripTickets, RecipientDirectory {
                 .query((rs, n) -> new Contact(rs.getString("passenger_name"), null, rs.getString("passenger_phone")))
                 .optional()
                 .filter(c -> c.phone() != null);
+    }
+
+    /** An online booking's contact: the one phone given for the booking (R3-4). */
+    private Optional<Contact> booking(String id) {
+        UUID bookingId;
+        try {
+            bookingId = UUID.fromString(id);
+        } catch (IllegalArgumentException notABooking) {
+            return Optional.empty();
+        }
+        return jdbc.sql("""
+                SELECT b.contact_phone, (SELECT p.passenger_name FROM booking_passenger p WHERE p.booking_id = b.id
+                                          ORDER BY p.seat_number LIMIT 1) AS name
+                  FROM booking b WHERE b.id = :id
+                """).param("id", bookingId)
+                .query((rs, n) -> new Contact(rs.getString("name"), null, rs.getString("contact_phone")))
+                .optional();
     }
 }

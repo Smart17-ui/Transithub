@@ -224,6 +224,11 @@ export const api = {
     publicSend<{ booking: OnlineBooking; accessToken: string }>('/api/v1/public/bookings', 'POST', body),
   publicBooking: (id: string, token: string) =>
     publicGet<OnlineBooking>(`/api/v1/public/bookings/${encodeURIComponent(id)}`, { 'X-Booking-Token': token }),
+  /** Only the network and the payer's number are sent: the amount and where the money goes are the server's. */
+  payBooking: (id: string, token: string, network: 'MTN_MOMO' | 'AIRTEL_MONEY' | 'ZAMTEL_MONEY', payerPhone: string | null) =>
+    publicSend<OnlineBooking>(`/api/v1/public/bookings/${encodeURIComponent(id)}/payment`, 'POST', { network, payerPhone }, { 'X-Booking-Token': token }),
+  checkBooking: (id: string, token: string) =>
+    publicSend<OnlineBooking>(`/api/v1/public/bookings/${encodeURIComponent(id)}/check`, 'POST', {}, { 'X-Booking-Token': token }),
   releaseBooking: (id: string, token: string) =>
     publicSend<OnlineBooking>(`/api/v1/public/bookings/${encodeURIComponent(id)}/release`, 'POST', {}, { 'X-Booking-Token': token }),
 
@@ -376,8 +381,8 @@ export const api = {
   submitPayoutAccount: (token: string, body: { method: PayoutMethod; accountNumber: string; bankName: string | null; holderKind: 'COMPANY' | 'DIRECTOR'; holderName: string }) =>
     post<PayoutAccount>('/api/v1/company/online-sales/payout-account', token, body),
   payoutAccountsWaiting: (token: string) => request<PayoutReview[]>('/api/v1/payout-accounts', token),
-  decidePayoutAccount: (token: string, id: string, version: number, verify: boolean, note: string | null) =>
-    post<PayoutReview>(`/api/v1/payout-accounts/${encodeURIComponent(id)}/decision`, token, { version, verify, note }),
+  decidePayoutAccount: (token: string, id: string, version: number, verify: boolean, note: string | null, phoneConfirmedWith: string | null) =>
+    post<PayoutReview>(`/api/v1/payout-accounts/${encodeURIComponent(id)}/decision`, token, { version, verify, note, phoneConfirmedWith }),
   commissionRates: (token: string) => request<CommissionRate[]>('/api/v1/commission-rates', token),
   setCommissionRate: (token: string, companyId: string, ratePercent: number) =>
     request<CommissionRate>(`/api/v1/commission-rates/${encodeURIComponent(companyId)}`, token, { method: 'PUT', body: JSON.stringify({ ratePercent }) }),

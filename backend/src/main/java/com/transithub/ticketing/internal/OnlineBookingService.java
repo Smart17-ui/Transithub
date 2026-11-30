@@ -253,14 +253,14 @@ class OnlineBookingService {
         return new Open(trip, closesAt);
     }
 
-    private void releaseSeats(UUID bookingId) {
+    void releaseSeats(UUID bookingId) {
         jdbc.sql("""
                 UPDATE seat_claim SET active = false
                  WHERE active AND booking_passenger_id IN (SELECT id FROM booking_passenger WHERE booking_id = :b)
                 """).param("b", bookingId).update();
     }
 
-    private void requireToken(UUID bookingId, String token) {
+    void requireToken(UUID bookingId, String token) {
         String stored = jdbc.sql("SELECT access_token_hash FROM booking WHERE id = :id").param("id", bookingId)
                 .query(String.class).optional().orElseThrow(BookingNotFoundException::new);
         if (token == null || !MessageDigest.isEqual(stored.getBytes(StandardCharsets.US_ASCII),

@@ -586,5 +586,8 @@ Decisions are recorded as they are made, most recent last. Each one updates the 
 | 30 Nov 2026 | Release 3: passenger accounts | **Release 3 is for guests** (SMS ticket, secure link, manage with reference + SMS code); **accounts and "My trips" in Release 3.1** | Release 3 spec (R3-10); BP-03 J |
 | 30 Nov 2026 | Release 3: duplicate bookings | **Warn before paying** when the same phone number already has a paid booking on the trip; the passenger may continue | Release 3 spec (R3-11); BP-03 topic 4 |
 | 30 Nov 2026 | Release 3: passing on a ticket | **Free name change until the online cut-off**, with an SMS code, kept in the ticket history; ID re-entered where the route requires it | Release 3 spec (R3-12); BP-03 topic 5 |
+| 30 Nov 2026 | Release 3: payout account changes | **Every Company Administrator and the company's primary contact are alerted at once; the Compliance Officer verifies only after phoning the company on the number from its approved application, and records that call.** Online sales stay paused until then | Release 3 spec (R3-13); BP-03 K |
+| 30 Nov 2026 | Release 3: online refund destination | **An online refund is paid only back to the mobile-money number that paid**; TransitHub fills it in, nobody can type another; no cash refunds of online tickets | Release 3 spec (R3-14); BP-03 H |
+| 30 Nov 2026 | Release 3: Zamtel Money | **Zamtel Money is a third mobile-money network** alongside MTN MoMo and Airtel Money: online payment, counter sales, payout accounts and refunds. It works for real once a provider contract covers Zamtel | Release 3 spec (R3-15); R-21 |
 
 **All P1 recommendations are now decided.** P2/P3 items are decided when the relevant work starts.

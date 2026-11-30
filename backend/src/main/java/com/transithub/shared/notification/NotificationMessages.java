@@ -95,6 +95,29 @@ final class NotificationMessages {
                     hello + text(p, "companyName") + " has added a payout account for online ticket sales. Check that it is in "
                             + "the company's or a director's name and verify or reject it: " + app + "/payout-accounts" + signOff,
                     "TransitHub: payout account to verify for " + text(p, "companyName") + ".");
+            case "booking.seats-changed" -> new Message(
+                    "Your seats changed (booking " + reference + ")",
+                    hello + "Your payment for booking " + reference + " arrived after your seats were released, so we gave you "
+                            + "other seats on the same bus: " + text(p, "changes") + ". Your tickets are on their way." + signOff,
+                    "TransitHub: your payment for " + reference + " came late, so your seats changed (" + text(p, "changes")
+                            + "). Tickets follow.");
+            case "booking.refund-due" -> new Message(
+                    "Your money will be refunded (booking " + reference + ")",
+                    hello + "Your payment of K" + text(p, "amount") + " for booking " + reference + " arrived after the seats "
+                            + "were released, and the bus has no seats left. The bus company will refund the full amount to "
+                            + "the number you paid from." + signOff,
+                    "TransitHub: payment for " + reference + " came too late; the bus is full. K" + text(p, "amount")
+                            + " will be refunded to the number you paid from.");
+            case "payout.changed" -> new Message(
+                    "Payout account changed for " + text(p, "companyName"),
+                    hello + "The account that receives " + text(p, "companyName") + "'s online ticket money was just changed "
+                            + "to a new " + methodLabel(text(p, "method")) + " account ending in " + text(p, "accountEnding")
+                            + ".\n\nIf you or a colleague made this change, there is nothing to do: TransitHub will phone the "
+                            + "company before accepting it, and online sales are paused until then.\n\n"
+                            + "If you did NOT expect this change, contact TransitHub straight away and change your password."
+                            + signOff,
+                    "TransitHub: " + text(p, "companyName") + "'s payout account was changed (ending "
+                            + text(p, "accountEnding") + "). Not you? Call TransitHub now.");
             case "payout.verified" -> new Message(
                     "Payout account verified for " + text(p, "companyName"),
                     hello + "TransitHub has verified the payout account of " + text(p, "companyName")
@@ -118,6 +141,15 @@ final class NotificationMessages {
             default -> new Message("Update from TransitHub",
                     hello + "There is an update for you in TransitHub: " + app + signOff,
                     "TransitHub: there is an update for you. " + app);
+        };
+    }
+
+    private static String methodLabel(String method) {
+        return switch (method) {
+            case "MTN_MOMO" -> "MTN MoMo";
+            case "AIRTEL_MONEY" -> "Airtel Money";
+            case "ZAMTEL_MONEY" -> "Zamtel Money";
+            default -> "bank";
         };
     }
 

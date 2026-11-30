@@ -21,6 +21,12 @@ spring:
         format_sql: true
 
 transithub:
+  payments:
+    provider: simulated
+    simulated:
+      delay-seconds: 0
+    # Tests check payments through the passenger's page.
+    checking-enabled: false
   storage:
     root: ${java.io.tmpdir}/transithub-test-files
     # TEST ONLY: a fixed, public key for throwaway test files. Never use it elsewhere.

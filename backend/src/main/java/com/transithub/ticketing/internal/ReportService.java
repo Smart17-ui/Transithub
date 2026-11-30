@@ -74,7 +74,7 @@ class ReportService {
         Money money = jdbc.sql("""
                 SELECT count(*) AS tickets, coalesce(sum(k.price_ngwee), 0) AS takings,
                        coalesce(sum(k.price_ngwee) FILTER (WHERE k.payment_method = 'CASH'), 0) AS cash,
-                       coalesce(sum(k.price_ngwee) FILTER (WHERE k.payment_method IN ('MTN_MOMO', 'AIRTEL_MONEY')), 0) AS mobile,
+                       coalesce(sum(k.price_ngwee) FILTER (WHERE k.payment_method IN ('MTN_MOMO', 'AIRTEL_MONEY', 'ZAMTEL_MONEY')), 0) AS mobile,
                        count(*) FILTER (WHERE k.status = 'CANCELLED') AS cancelled
                   FROM ticket k WHERE %s
                 """.formatted(sold)).param("start", start).param("end", end)

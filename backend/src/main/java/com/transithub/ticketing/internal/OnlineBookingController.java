@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.transithub.marketplace.OnlineSalesDirectory;
+import com.transithub.shared.payment.MobileMoneyCollections;
 import com.transithub.shared.tenancy.TenantContext;
 import com.transithub.shared.tenancy.TenantScope;
 import com.transithub.shared.web.ProblemCodes;
@@ -46,15 +47,18 @@ class OnlineBookingController {
     static final String NOT_FOUND = "booking-not-found";
 
     private final OnlineBookingService bookings;
+    private final OnlinePaymentService payments;
     private final OnlineSalesDirectory online;
     private final JdbcClient jdbc;
     private final SlidingWindowRateLimiter lookups;
     private final SlidingWindowRateLimiter holds;
 
-    OnlineBookingController(OnlineBookingService bookings, OnlineSalesDirectory online, JdbcClient jdbc, Clock clock,
+    OnlineBookingController(OnlineBookingService bookings, OnlinePaymentService payments, OnlineSalesDirectory online,
+                            JdbcClient jdbc, Clock clock,
                             @Value("${transithub.bookings.lookups-per-minute:60}") int lookupsPerMinute,
                             @Value("${transithub.bookings.holds-per-ten-minutes:10}") int holdsPerTenMinutes) {
         this.bookings = bookings;
+        this.payments = payments;
         this.online = online;
         this.jdbc = jdbc;
         this.lookups = new SlidingWindowRateLimiter(clock, lookupsPerMinute, Duration.ofMinutes(1));
@@ -103,6 +107,27 @@ class OnlineBookingController {
         limit(lookups, http);
         UUID company = companyOfBooking(id);
         return asCompany(company, () -> bookings.release(id, token));
+    }
+
+    /** The payer's network and number; the amount and the destination are never taken from the request. */
+    record PayRequest(@NotNull MobileMoneyCollections.Network network, @Nullable @Size(max = 20) String payerPhone) {
+    }
+
+    @PostMapping("/api/v1/public/bookings/{id}/payment")
+    OnlineBookingService.Booking pay(@PathVariable UUID id, @RequestHeader(name = TOKEN_HEADER, required = false) String token,
+                                     @Valid @RequestBody PayRequest r, HttpServletRequest http) {
+        limit(holds, http);
+        UUID company = companyOfBooking(id);
+        return asCompany(company, () -> payments.pay(id, token, r.network(), r.payerPhone()));
+    }
+
+    /** The passenger's page asks every few seconds while the prompt is on their phone. */
+    @PostMapping("/api/v1/public/bookings/{id}/check")
+    OnlineBookingService.Booking check(@PathVariable UUID id, @RequestHeader(name = TOKEN_HEADER, required = false) String token,
+                                       HttpServletRequest http) {
+        limit(lookups, http);
+        UUID company = companyOfBooking(id);
+        return asCompany(company, () -> payments.refresh(id, token));
     }
 
     // --- helpers ----------------------------------------------------------------------
