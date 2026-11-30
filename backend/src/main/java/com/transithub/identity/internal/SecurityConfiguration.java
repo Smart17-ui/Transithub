@@ -52,6 +52,8 @@ class SecurityConfiguration {
                                 "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         // The website's Contact form: the only write open to visitors who are not signed in.
                         .requestMatchers(HttpMethod.POST, PUBLIC_ENQUIRIES).permitAll()
+                        // The marketplace's public search (Release 3 §5.2): reads public data only.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/public/towns", "/api/v1/public/trips").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .jwt(Customizer.withDefaults())

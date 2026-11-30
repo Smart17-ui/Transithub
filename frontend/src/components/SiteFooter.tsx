@@ -25,6 +25,7 @@ const columns: Array<{ title: string; links: Link[] }> = [
   {
     title: 'Passengers',
     links: [
+      { label: 'Find a bus', href: '/find-a-bus' },
       { label: 'Travelling with TransitHub', href: '/#passengers' },
       { label: 'Services for passengers', href: '/services#travellers' },
       ...(company.email ? [{ label: 'Customer support', href: `mailto:${company.email}` }] : []),

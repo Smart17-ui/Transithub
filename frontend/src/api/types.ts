@@ -436,3 +436,12 @@ export type PayoutReview = {
   people: { fullName: string; capacity: string | null }[]
 }
 export type CommissionRate = { companyId: string; companyCode: string; legalName: string; ratePercent: number; defaultRate: boolean; listed: boolean }
+
+/** Release 3 §5.2: a trip on the public marketplace, for the passenger's stretch. */
+export type TripOffer = {
+  tripId: string; companyName: string; routeName: string
+  fromPosition: number; fromStop: string; fromTown: string; departsAt: string
+  toPosition: number; toStop: string; toTown: string; arrivesAt: string
+  adultFare: number; childFare: number | null; freeSeats: number; seatCount: number
+  requiresPassengerId: boolean; onlineClosesAt: string
+}

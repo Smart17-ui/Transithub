@@ -31,6 +31,10 @@ transithub:
   trips:
     # Tests create trips through the service.
     generation-enabled: false
+  marketplace:
+    # Tests publish the marketplace themselves; all requests share one address.
+    publishing-enabled: false
+    searches-per-minute: 100000
   accounts:
     # Tests call the account clean-up directly.
     cleanup-enabled: false

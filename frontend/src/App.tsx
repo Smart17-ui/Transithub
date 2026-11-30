@@ -24,6 +24,7 @@ import { RecordsPage } from './pages/RecordsPage'
 import { StaffPage } from './pages/StaffPage'
 import { CompanyStaffPage } from './pages/CompanyStaffPage'
 import { CommissionRatesPage, OnlineSalesPage, PayoutAccountsPage } from './pages/OnlineSalesPage'
+import { FindBusPage } from './pages/FindBusPage'
 import { NetworkPage } from './pages/NetworkPage'
 import { TripsPage } from './pages/TripsPage'
 import { ReportsPage } from './pages/ReportsPage'
@@ -105,6 +106,7 @@ function App() {
             <Route path="/about" element={<AboutPage />} />
             <Route path="/contact" element={<ContactPage />} />
             <Route path="/register" element={<RegisterCompanyPage />} />
+            <Route path="/find-a-bus" element={<FindBusPage />} />
             <Route path="/sign-in" element={user ? <Navigate to="/" replace /> : signInPage} />
             <Route path="/sync" element={signedIn(user && <SyncPage token={user.access_token} />)} />
             <Route path="/invitation" element={<InvitationPage token={user?.access_token ?? null} />} />
@@ -181,7 +183,7 @@ function App() {
 }
 
 /** Website pages that stay public even when someone is signed in. */
-const PUBLIC_PATHS = ['/services', '/about', '/contact', '/register', '/sign-in', '/auth/callback']
+const PUBLIC_PATHS = ['/find-a-bus', '/services', '/about', '/contact', '/register', '/sign-in', '/auth/callback']
 
 /** The name of each workspace page: shown in its header and the browser tab. */
 function workspaceTitle(pathname: string): string | undefined {
@@ -204,6 +206,7 @@ function PageTitle({ signedIn }: { signedIn: boolean }) {
   useEffect(() => {
     const publicTitles: Record<string, string> = {
       '/': 'Bus travel in Zambia, made simple',
+      '/find-a-bus': 'Find a bus',
       '/services': 'Services',
       '/about': 'About us',
       '/contact': 'Contact us',

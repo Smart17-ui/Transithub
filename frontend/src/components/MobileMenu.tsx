@@ -6,6 +6,7 @@ import { ColorSchemeToggle } from './ColorSchemeToggle'
 
 export const siteLinks = [
   { to: '/', label: 'Home', end: true },
+  { to: '/find-a-bus', label: 'Find a bus' },
   { to: '/services', label: 'Services' },
   { to: '/about', label: 'About' },
   { to: '/contact', label: 'Contact' },
