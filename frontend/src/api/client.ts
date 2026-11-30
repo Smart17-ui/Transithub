@@ -2,7 +2,7 @@ import type {
   CompanyStaffMember, Overview, ActivityFeed, SalesReport, Refund, ShiftReview, Fare, RefundPolicy, SalesShift, SeatMap, Ticket, SaleInput, Timetable, TripSummary, NetworkStop, NetworkRoute, BusType, Bus, TicketOffice,
   DraftSnapshot, QuarantinedItem, SyncConflict, StaffUser, Application, ApplicationSummary, AssessmentOutcome, AuditPage, Company, CompanyDetails, Declaration, DecisionSummary, DuplicateFlag, Enquiry, EnquiryPage, EvidenceType, Me, NewEnquiry,
   Registration, RegistrationList, RegistrationStatus, RegistryResult, RegistrySource, RepresentativeInput, StaffMember,
-  VerificationSummary,
+  VerificationSummary, OnlineSalesSettings, PayoutAccount, PayoutMethod, PayoutReview, CommissionRate,
 } from './types'
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL || ''
@@ -337,6 +337,19 @@ export const api = {
     post<ShiftReview>(`/api/v1/ticketing/shifts/${encodeURIComponent(id)}/confirmation`, token, { version, differenceReason }),
   backCapture: (token: string, sale: SaleInput, manualReceiptNumber: string, idempotencyKey: string) =>
     request<Ticket>('/api/v1/ticketing/sales/back-capture', token, { method: 'POST', body: JSON.stringify({ sale, manualReceiptNumber }), headers: { 'Idempotency-Key': idempotencyKey } }),
+
+  // Online sales set-up (Release 3 §5.1)
+  onlineSales: (token: string) => request<OnlineSalesSettings>('/api/v1/company/online-sales', token),
+  updateOnlineSales: (token: string, body: { version: number; enabled: boolean; cutoffMinutes: number }) =>
+    request<OnlineSalesSettings>('/api/v1/company/online-sales', token, { method: 'PUT', body: JSON.stringify(body) }),
+  submitPayoutAccount: (token: string, body: { method: PayoutMethod; accountNumber: string; bankName: string | null; holderKind: 'COMPANY' | 'DIRECTOR'; holderName: string }) =>
+    post<PayoutAccount>('/api/v1/company/online-sales/payout-account', token, body),
+  payoutAccountsWaiting: (token: string) => request<PayoutReview[]>('/api/v1/payout-accounts', token),
+  decidePayoutAccount: (token: string, id: string, version: number, verify: boolean, note: string | null) =>
+    post<PayoutReview>(`/api/v1/payout-accounts/${encodeURIComponent(id)}/decision`, token, { version, verify, note }),
+  commissionRates: (token: string) => request<CommissionRate[]>('/api/v1/commission-rates', token),
+  setCommissionRate: (token: string, companyId: string, ratePercent: number) =>
+    request<CommissionRate>(`/api/v1/commission-rates/${encodeURIComponent(companyId)}`, token, { method: 'PUT', body: JSON.stringify({ ratePercent }) }),
 
   // Timetable and trips (Release 2 §5.4)
   timetables: (token: string) => request<Timetable[]>('/api/v1/timetables', token),

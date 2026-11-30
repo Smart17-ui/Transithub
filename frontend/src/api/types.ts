@@ -417,3 +417,22 @@ export type SyncConflict = {
   deviceSnapshot: DraftSnapshot; serverSnapshot: DraftSnapshot; detectedAt: string; open: boolean
   resolution: string | null; resolutionReason: string | null; resolvedBy: string | null; resolvedAt: string | null
 }
+
+/** Release 3 §5.1: where online ticket money is paid (BP-03 K). */
+export type PayoutMethod = 'MTN_MOMO' | 'AIRTEL_MONEY' | 'BANK'
+export type PayoutAccount = {
+  id: string; method: PayoutMethod; accountNumber: string; bankName: string | null
+  holderKind: 'COMPANY' | 'DIRECTOR'; holderName: string
+  status: 'SUBMITTED' | 'VERIFIED' | 'REJECTED' | 'REPLACED'
+  submittedAt: string; decidedAt: string | null; decisionNote: string | null; version: number
+}
+export type OnlineSalesSettings = {
+  enabled: boolean; cutoffMinutes: number; commissionRatePercent: number
+  payoutAccount: PayoutAccount | null; lastRejected: PayoutAccount | null
+  listed: boolean; notListedBecause: string | null; version: number
+}
+export type PayoutReview = {
+  account: PayoutAccount; companyId: string; companyCode: string; legalName: string; tradingName: string | null
+  people: { fullName: string; capacity: string | null }[]
+}
+export type CommissionRate = { companyId: string; companyCode: string; legalName: string; ratePercent: number; defaultRate: boolean; listed: boolean }

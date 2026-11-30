@@ -574,5 +574,17 @@ Decisions are recorded as they are made, most recent last. Each one updates the 
 | 28 Nov 2026 | Release 2: passenger details | **Name and phone for every passenger**; ID only where the company requires it on that route; children with an adult: name only | Release 2 spec (R2-11); BP-03 topic 9 |
 | 28 Nov 2026 | Release 2: trip cancelled by the company | **Manager cancels with a reason; every passenger notified; each can move to another trip free or get a full refund regardless of policy; a list tracks who is still unresolved** | Release 2 spec (R2-12) |
 | 28 Nov 2026 | Release 2: boarding | **Conductor's phone list** (tick by seat or ticket code) **plus a printable manifest** as the no-signal fallback; no-shows recorded | Release 2 spec (R2-8) |
+| 30 Nov 2026 | Release 3: online payment | **A payment adapter with a test provider that behaves like mobile money** (approve, decline, slow, no answer). The real provider (MTN/Airtel direct or a Zambian aggregator) plugs in once a contract exists | Release 3 spec (R3-1); R-21 |
+| 30 Nov 2026 | Release 3: seat hold | **Seats held for 10 minutes during checkout**, with a countdown; released automatically; held seats are taken for the counter too | Release 3 spec (R3-2); BP-03 topics 1, 2 |
+| 30 Nov 2026 | Release 3: late payment | **Payment confirmed after the hold expired: another free seat on the same stretch, else an automatic full refund**; the passenger is told by SMS | Release 3 spec (R3-3); BP-03 topics 3, 15 |
+| 30 Nov 2026 | Release 3: group size | **Up to 6 seats per online booking**, a name per passenger, one phone per booking | Release 3 spec (R3-4) |
+| 30 Nov 2026 | Release 3: online cut-off | **Each company sets when online sales close, default 1 hour before departure**; after that only the counter sells | Release 3 spec (R3-5) |
+| 30 Nov 2026 | Release 3: online cancellation | **Self-service with reference + SMS code; refund from the company's policy; supervisor approves; paid back to the same number** (Release 2 rules) | Release 3 spec (R3-6); BP-03 G, H |
+| 30 Nov 2026 | Release 3: commission collection | **Recorded per online ticket (rate snapshot), reversed on refund; monthly statement; the company pays TransitHub.** Invoicing and settlement belong to BP-09 | Release 3 spec (R3-7); R-41 |
+| 30 Nov 2026 | Release 3: marketplace listing | **The Company Administrator opts in, after a TransitHub Compliance Officer verifies a payout account in the company's or a director's name**; fares must exist | Release 3 spec (R3-8); BP-03 K |
+| 30 Nov 2026 | Release 3: commission rate | **A percentage per company, set by TransitHub, default 5%**; the passenger pays the normal fare, with no booking fee | Release 3 spec (R3-9); BP-03 §4 |
+| 30 Nov 2026 | Release 3: passenger accounts | **Release 3 is for guests** (SMS ticket, secure link, manage with reference + SMS code); **accounts and "My trips" in Release 3.1** | Release 3 spec (R3-10); BP-03 J |
+| 30 Nov 2026 | Release 3: duplicate bookings | **Warn before paying** when the same phone number already has a paid booking on the trip; the passenger may continue | Release 3 spec (R3-11); BP-03 topic 4 |
+| 30 Nov 2026 | Release 3: passing on a ticket | **Free name change until the online cut-off**, with an SMS code, kept in the ticket history; ID re-entered where the route requires it | Release 3 spec (R3-12); BP-03 topic 5 |
 
 **All P1 recommendations are now decided.** P2/P3 items are decided when the relevant work starts.

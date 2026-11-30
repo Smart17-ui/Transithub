@@ -48,7 +48,15 @@ public enum Permission {
     REFUND_APPROVE("refund.approve"),
     SHIFT_CONFIRM("shift.confirm"),
     SALES_VIEW("sales.view"),
-    BOARDING_MANAGE("boarding.manage");
+    BOARDING_MANAGE("boarding.manage"),
+
+    // Release 3: online sales (marketplace).
+    /** Company: payout account, online-sales switch and cut-off (R3-5, R3-8). */
+    ONLINE_SALES_MANAGE("online-sales.manage"),
+    /** TransitHub: verify or reject a company's payout account (BP-03 K). */
+    PAYOUT_VERIFY("payout.verify"),
+    /** TransitHub: set a company's commission rate (R3-9). */
+    COMMISSION_MANAGE("commission.manage");
 
     private final String code;
 

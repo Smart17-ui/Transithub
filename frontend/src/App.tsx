@@ -23,6 +23,7 @@ import { ApplicationPage } from './pages/ApplicationPage'
 import { RecordsPage } from './pages/RecordsPage'
 import { StaffPage } from './pages/StaffPage'
 import { CompanyStaffPage } from './pages/CompanyStaffPage'
+import { CommissionRatesPage, OnlineSalesPage, PayoutAccountsPage } from './pages/OnlineSalesPage'
 import { NetworkPage } from './pages/NetworkPage'
 import { TripsPage } from './pages/TripsPage'
 import { ReportsPage } from './pages/ReportsPage'
@@ -119,6 +120,9 @@ function App() {
             <Route path="/trips" element={signedIn(user && <TripsPage token={user.access_token} />)} />
             <Route path="/network" element={signedIn(user && <NetworkPage token={user.access_token} />)} />
             <Route path="/company/staff" element={signedIn(user && <CompanyStaffPage token={user.access_token} />)} />
+            <Route path="/online-sales" element={signedIn(user && <OnlineSalesPage token={user.access_token} />)} />
+            <Route path="/payout-accounts" element={signedIn(user && <PayoutAccountsPage token={user.access_token} />)} />
+            <Route path="/commission-rates" element={signedIn(user && <CommissionRatesPage token={user.access_token} />)} />
             <Route path="/registrations/new" element={signedIn(user && <NewRegistrationPage token={user.access_token} />)} />
             <Route path="/enquiries" element={signedIn(user && <EnquiriesPage token={user.access_token} />)} />
             <Route path="/registrations/:id" element={signedIn(user && <RegistrationPage token={user.access_token} />)} />
@@ -190,6 +194,7 @@ function workspaceTitle(pathname: string): string | undefined {
     '/company/staff': 'Your staff', '/network': 'Routes and buses', '/trips': 'Timetable and trips', '/counter': 'Counter',
     '/fares': 'Fares and refunds', '/boarding': 'Boarding', '/supervisor': 'Refunds and cash-ups', '/sync': 'Offline sync',
     '/invitation': 'Your invitation', '/tickets': 'Tickets sold', '/reports': 'Reports', '/notifications': 'Notifications',
+    '/online-sales': 'Online sales', '/payout-accounts': 'Payout accounts', '/commission-rates': 'Commission rates',
   } as Record<string, string>)[pathname]
 }
 
