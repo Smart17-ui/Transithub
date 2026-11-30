@@ -384,7 +384,17 @@ export type SalesReport = {
   byAgent: { agent: string; shifts: number; tickets: number; takings: number; cashDifference: number }[]
   byPayment: { name: string; tickets: number; takings: number }[]
   topJourneys: { from: string; to: string; tickets: number; takings: number }[]
+  /** Counter and online side by side (Release 3); online with TransitHub's commission. */
+  byChannel: { channel: 'COUNTER' | 'ONLINE'; tickets: number; takings: number; commission: number }[]
 }
+
+/** Release 3 §5.5: TransitHub's commission on a company's online tickets for a month. */
+export type CommissionTotals = { onlineTickets: number; onlineTakings: number; commission: number; refunds: number; reversed: number; netDue: number }
+export type CommissionStatement = {
+  companyId: string; companyName: string; companyCode: string; month: string; ratePercentNow: number; totals: CommissionTotals
+  lines: { ticketReference: string; at: string; kind: 'SALE' | 'REVERSAL'; fare: number; commission: number }[]
+}
+export type CommissionCompanyRow = { companyId: string; companyName: string; companyCode: string; totals: CommissionTotals }
 
 export type CompanyStaffMember = {
   id: string

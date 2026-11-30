@@ -92,6 +92,9 @@ export function ReportsPage({ token }: { token: string }) {
           rows={r?.byAgent.map((x) => [x.agent, x.shifts, x.tickets, kwacha(x.takings),
             <Text key="d" size="sm" c={x.cashDifference < 0 ? 'red' : x.cashDifference > 0 ? 'orange' : 'dimmed'}>{x.cashDifference === 0 ? 'Exact' : kwacha(x.cashDifference)}</Text>])} />
         <Stack gap="lg">
+          <ReportTable title="Counter and online" head={['Sold', 'Tickets', 'Takings', 'TransitHub commission']}
+            rows={r?.byChannel.map((x) => [x.channel === 'ONLINE' ? 'Online (TransitHub)' : 'Ticket offices', x.tickets, kwacha(x.takings),
+              x.channel === 'ONLINE' ? kwacha(x.commission) : '–'])} />
           <ReportTable title="By ticket office" csv={r && (() => download(`by_office_${slug}.csv`, [['Office', 'Tickets', 'Takings (ZMW)'],
             ...r.byOffice.map((x) => [x.name, x.tickets, x.takings.toFixed(2)])]))}
             head={['Office', 'Tickets', 'Takings']} rows={r?.byOffice.map((x) => [x.name, x.tickets, kwacha(x.takings)])} />
@@ -100,7 +103,33 @@ export function ReportsPage({ token }: { token: string }) {
             head={['Payment', 'Tickets', 'Takings']} rows={r?.byPayment.map((x) => [paymentLabel[x.name] ?? x.name, x.tickets, kwacha(x.takings)])} />
         </Stack>
       </div>
+      <CommissionCard token={token} />
     </Stack>
+  )
+}
+
+/** What the company owes TransitHub for a month's online tickets (R3-7): commission less reversals. */
+function CommissionCard({ token }: { token: string }) {
+  const [month, setMonth] = useState(() => zambiaToday().slice(0, 7))
+  const s = useQuery({ queryKey: ['commission-statement', month], queryFn: () => api.commissionStatement(token, month) })
+  const t = s.data?.totals
+  return (
+    <Paper className="panel" radius="lg" p="lg">
+      <Group justify="space-between" mb="sm" wrap="wrap">
+        <div><Text fw={700}>TransitHub commission</Text>
+          <Text size="sm" c="dimmed">On online tickets only, at {s.data ? `${s.data.ratePercentNow}%` : 'your rate'}; reversed when a refund is paid. Ticket money went straight to your account.</Text></div>
+        <TextInput type="month" value={month} onChange={(e) => e.currentTarget.value && setMonth(e.currentTarget.value)} />
+      </Group>
+      {s.error && <ApiError error={s.error} />}
+      {t && (
+        <SimpleGrid cols={{ base: 2, md: 4 }} spacing="md">
+          <div><Text size="xs" c="dimmed">Online tickets</Text><Text fw={700}>{t.onlineTickets} · {kwacha(t.onlineTakings)}</Text></div>
+          <div><Text size="xs" c="dimmed">Commission</Text><Text fw={700}>{kwacha(t.commission)}</Text></div>
+          <div><Text size="xs" c="dimmed">Reversed ({t.refunds} refund{t.refunds === 1 ? '' : 's'})</Text><Text fw={700}>{kwacha(t.reversed)}</Text></div>
+          <div><Text size="xs" c="dimmed">Due to TransitHub</Text><Text fw={800} size="lg">{kwacha(t.netDue)}</Text></div>
+        </SimpleGrid>
+      )}
+    </Paper>
   )
 }
 

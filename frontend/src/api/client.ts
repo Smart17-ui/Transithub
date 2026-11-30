@@ -2,7 +2,7 @@ import type {
   CompanyStaffMember, Overview, ActivityFeed, SalesReport, Refund, ShiftReview, Fare, RefundPolicy, SalesShift, SeatMap, Ticket, SaleInput, Timetable, TripSummary, NetworkStop, NetworkRoute, BusType, Bus, TicketOffice,
   DraftSnapshot, QuarantinedItem, SyncConflict, StaffUser, Application, ApplicationSummary, AssessmentOutcome, AuditPage, Company, CompanyDetails, Declaration, DecisionSummary, DuplicateFlag, Enquiry, EnquiryPage, EvidenceType, Me, NewEnquiry,
   Registration, RegistrationList, RegistrationStatus, RegistryResult, RegistrySource, RepresentativeInput, StaffMember,
-  VerificationSummary, OnlineSalesSettings, PayoutAccount, PayoutMethod, PayoutReview, CommissionRate, TripOffer, PublicSeatMap, HoldPassenger, OnlineBooking, TicketSet, ManagedBooking,
+  VerificationSummary, OnlineSalesSettings, PayoutAccount, PayoutMethod, PayoutReview, CommissionRate, TripOffer, PublicSeatMap, HoldPassenger, OnlineBooking, TicketSet, ManagedBooking, CommissionStatement, CommissionCompanyRow,
 } from './types'
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL || ''
@@ -393,6 +393,10 @@ export const api = {
   payoutAccountsWaiting: (token: string) => request<PayoutReview[]>('/api/v1/payout-accounts', token),
   decidePayoutAccount: (token: string, id: string, version: number, verify: boolean, note: string | null, phoneConfirmedWith: string | null) =>
     post<PayoutReview>(`/api/v1/payout-accounts/${encodeURIComponent(id)}/decision`, token, { version, verify, note, phoneConfirmedWith }),
+  commissionStatement: (token: string, month: string) =>
+    request<CommissionStatement>(`/api/v1/ticketing/commission-statement?month=${encodeURIComponent(month)}`, token),
+  commissionStatements: (token: string, month: string) =>
+    request<CommissionCompanyRow[]>(`/api/v1/commission-statements?month=${encodeURIComponent(month)}`, token),
   commissionRates: (token: string) => request<CommissionRate[]>('/api/v1/commission-rates', token),
   setCommissionRate: (token: string, companyId: string, ratePercent: number) =>
     request<CommissionRate>(`/api/v1/commission-rates/${encodeURIComponent(companyId)}`, token, { method: 'PUT', body: JSON.stringify({ ratePercent }) }),
