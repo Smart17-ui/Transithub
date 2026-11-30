@@ -71,7 +71,7 @@ It creates **Mosi Express Coaches** through the real API (application, checks, a
 | `grace@mosiexpress.example` | Ticket Supervisor | Refunds and cash-ups |
 | `moses@mosiexpress.example` | Conductor | Boarding |
 
-All demo accounts use the password `Mosi-Demo-2026!` (override with `DEMO_PASSWORD`).
+All demo accounts share one password: the one in `DEMO_PASSWORD` if you set it, otherwise a random one the script prints at the end.
 
 ## Documentation map
 

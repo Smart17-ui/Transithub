@@ -33,6 +33,9 @@ server:
   port: 8080
 
 management:
+  health:
+    mail:
+      enabled: false           # an email outage must not mark the app DOWN; the outbox retries
   endpoints:
     web:
       exposure:

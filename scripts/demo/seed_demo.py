@@ -22,6 +22,7 @@ the password printed at the end (also in DEMO_PASSWORD).
 import os
 import random
 import re
+import secrets
 import subprocess
 import sys
 import time
@@ -36,7 +37,8 @@ REALM = "staff"
 CLIENT = "transithub-dev-cli"
 PSQL = os.environ.get("TH_PSQL", r"C:\Program Files\PostgreSQL\18\bin\psql.exe")
 DB = os.environ.get("TH_DEV_DB", "transithub_dev")
-PASSWORD = os.environ.get("DEMO_PASSWORD", "Mosi-Demo-2026!")
+# No password lives in the repository: set DEMO_PASSWORD, or a random one is made and printed at the end.
+PASSWORD = os.environ.get("DEMO_PASSWORD") or "Demo-" + secrets.token_urlsafe(12)
 DOMAIN = "mosiexpress.example"
 ZAMBIA = timezone(timedelta(hours=2))
 random.seed(2026)
