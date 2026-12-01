@@ -2,7 +2,7 @@ import { Badge, Button, Group, Paper, SimpleGrid, Stack, Text } from '@mantine/c
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import {
-  IconAlertTriangle, IconArmchair, IconBus, IconCalendarTime, IconCash, IconChevronRight, IconCoin, IconDeviceMobile,
+  IconAlertTriangle, IconArmchair, IconBus, IconCalendarTime, IconCash, IconChevronRight, IconCoin,
   IconLayoutDashboard, IconReceipt2, IconRoute, IconShieldCheck, IconTicket, IconUsersGroup,
 } from '@tabler/icons-react'
 import { api } from '../api/client'
@@ -59,7 +59,7 @@ export function OverviewPage({ token, name }: { token: string; name: string | nu
           hint={o ? `${o.shiftsOpen} counter${o.shiftsOpen === 1 ? '' : 's'} open now` : ' '} />
         {o?.cashToday != null ? (
           <StatTile icon={IconCash} tone="amber" label="Taken today" value={kwachaShort((o.cashToday ?? 0) + (o.mobileMoneyToday ?? 0))}
-            hint={<>Cash {kwacha(o.cashToday ?? 0)} · <IconDeviceMobile size={11} style={{ verticalAlign: -1 }} /> {kwacha(o.mobileMoneyToday ?? 0)}</>} />
+            hint={<>Cash {kwacha(o.cashToday ?? 0)} · Mobile money {kwacha(o.mobileMoneyToday ?? 0)}</>} />
         ) : (
           <StatTile icon={IconReceipt2} tone="amber" label="Waiting for you" value={waiting.length} hint="Tasks below" />
         )}

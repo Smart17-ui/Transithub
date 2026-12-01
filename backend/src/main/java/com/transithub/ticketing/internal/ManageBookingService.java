@@ -53,7 +53,8 @@ class ManageBookingService {
     }
 
     record Managed(String reference, String companyName, String routeName, String fromStop, String toStop,
-                   Instant departsAt, Instant changesUntil, boolean requiresPassengerId, List<ManagedTicket> tickets) {
+                   Instant departsAt, Instant arrivesAt, @Nullable String busRegistration, Instant changesUntil,
+                   boolean requiresPassengerId, List<ManagedTicket> tickets) {
     }
 
     record Session(String token, Instant expiresAt) {
@@ -194,7 +195,7 @@ class ManageBookingService {
                 })
                 .list();
         return new Managed(b.reference(), b.companyName(), b.routeName(), b.fromStop(), b.toStop(), b.departsAt(),
-                changesUntil, sales.requiresPassengerId(trip.routeId()), tickets);
+                b.arrivesAt(), trip.busRegistration(), changesUntil, sales.requiresPassengerId(trip.routeId()), tickets);
     }
 
     /** R3-6: cancel one ticket of the booking; the refund follows the company's policy. */

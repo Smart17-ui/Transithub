@@ -11,13 +11,12 @@ import { kwacha, timeOf } from './CounterPage'
  * Everything at the counter besides selling (Release 2 §5.6, §5.8): find a ticket, pay
  * approved refunds, sort out passengers of trips we cancelled, and close the shift.
  */
-export function CounterTools({ token, shift }: { token: string; shift: SalesShift }) {
+export function CounterTools({ token }: { token: string }) {
   return (
     <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
       <FindTicket token={token} />
       <RefundsToPay token={token} />
       <ToResolve token={token} />
-      <CloseShift token={token} shift={shift} />
     </SimpleGrid>
   )
 }
@@ -135,16 +134,15 @@ function MoveTicket({ token, ticket, onClose }: { token: string; ticket: Ticket;
   )
 }
 
-function CloseShift({ token, shift }: { token: string; shift: SalesShift }) {
+/** End of shift: count the drawer; a supervisor then checks it. */
+export function CloseShiftButton({ token, shift, prominent = false }: { token: string; shift: SalesShift; prominent?: boolean }) {
   const qc = useQueryClient()
   const [open, setOpen] = useState(false)
   const [counted, setCounted] = useState<number | ''>('')
   const close = useMutation({ mutationFn: () => api.closeShift(token, Number(counted)), onSuccess: () => { setOpen(false); qc.invalidateQueries({ queryKey: ['shift'] }) } })
   return (
-    <Paper className="panel" radius="lg" p="lg">
-      <Text fw={700} mb="xs">End of shift</Text>
-      <Text size="sm" c="dimmed" mb="sm">Count the cash in your drawer. A supervisor then checks it against your sales and refunds.</Text>
-      <Button color="orange" radius="xl" onClick={() => setOpen(true)}>Close my shift</Button>
+    <>
+      <Button color="orange" variant={prominent ? 'filled' : 'light'} onClick={() => setOpen(true)}>Close my shift</Button>
       <Modal opened={open} onClose={() => setOpen(false)} centered radius="lg" title={<Text fw={700}>Close your shift at {shift.officeName}</Text>}>
         <Text size="sm">You sold {shift.ticketsSold} tickets since {timeOf(shift.openedAt)}.</Text>
         <NumberInput mt="md" label="Cash you counted" prefix="K" decimalScale={2} min={0} value={counted} onChange={(v) => setCounted(v === '' ? '' : Number(v))}
@@ -153,6 +151,6 @@ function CloseShift({ token, shift }: { token: string; shift: SalesShift }) {
         {close.error && <ApiError error={close.error} />}
         <Button mt="md" fullWidth color="orange" radius="xl" disabled={counted === ''} loading={close.isPending} onClick={() => close.mutate()}>Close shift</Button>
       </Modal>
-    </Paper>
+    </>
   )
 }

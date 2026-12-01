@@ -19,7 +19,7 @@ const columns: Array<{ title: string; links: Link[] }> = [
     links: [
       { label: 'Register your company', href: '/register' },
       { label: 'What you will need', href: '/#join' },
-      { label: 'Services for companies', href: '/services#operators' },
+      { label: 'Services for companies', href: '/services/companies' },
     ],
   },
   {
@@ -28,8 +28,8 @@ const columns: Array<{ title: string; links: Link[] }> = [
       { label: 'Find a bus', href: '/find-a-bus' },
       { label: 'Manage booking', href: '/manage-booking' },
       { label: 'Travelling with TransitHub', href: '/#passengers' },
-      { label: 'Services for passengers', href: '/services#travellers' },
-      ...(company.email ? [{ label: 'Customer support', href: `mailto:${company.email}` }] : []),
+      { label: 'Services for passengers', href: '/services/travellers' },
+      { label: 'Help and support', href: '/support' },
     ],
   },
 ]

@@ -1,12 +1,13 @@
-import { useState } from 'react'
-import { Alert, Badge, Button, Group, Modal, Paper, SimpleGrid, Stack, Text, TextInput, Title } from '@mantine/core'
+import { useEffect, useState } from 'react'
+import { Alert, Badge, Button, Checkbox, Group, Modal, Paper, PinInput, SimpleGrid, Stack, Text, TextInput, Title } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { IconLock } from '@tabler/icons-react'
+import { IconArrowBackUp, IconArrowRight, IconCash, IconCheck, IconClock, IconLock, IconMessage2, IconPhone, IconShieldCheck, IconShieldLock, IconUserEdit, IconTicket } from '@tabler/icons-react'
 import { api, ApiProblem } from '../api/client'
 import type { ManagedBooking, ManagedTicket } from '../api/types'
 import { ApiError } from '../components/common'
 import { PublicPage } from '../components/PublicPage'
-import { kwacha } from '../lib/ticketing'
+import { formatPhone, kwacha } from '../lib/ticketing'
+import { BoardingPass } from './BookingPages'
 
 /**
  * Manage booking, without an account (Release 3 §5.4; R3-6, R3-12; BP-03 J): the booking
@@ -33,46 +34,128 @@ export function ManageBookingPage() {
   )
 }
 
+/** Tries allowed per code; the server enforces the same number (ManageBookingService.MAX_ATTEMPTS). */
+const TRIES_PER_CODE = 5
+/** A short pause before another code can be asked for, so codes aren't wasted (at most 3 per half hour). */
+const RESEND_SECONDS = 30
+
 function Confirm({ onSession }: { onSession: (token: string) => void }) {
   const [reference, setReference] = useState('')
   const [phone, setPhone] = useState('')
   const [code, setCode] = useState('')
   const [sent, setSent] = useState(false)
-  const ask = useMutation({ mutationFn: () => api.manageCode(reference.trim(), phone.trim()), onSuccess: () => setSent(true) })
-  const confirm = useMutation({ mutationFn: () => api.manageSession(reference.trim(), phone.trim(), code.trim()), onSuccess: (s) => onSession(s.token) })
+  const [sends, setSends] = useState(0)
+  const [wrong, setWrong] = useState(0)
+  const [wait, setWait] = useState(0)
+  useEffect(() => {
+    if (wait <= 0) return
+    const timer = setTimeout(() => setWait((w) => w - 1), 1000)
+    return () => clearTimeout(timer)
+  }, [wait])
+  const ask = useMutation({
+    mutationFn: () => api.manageCode(reference.trim(), phone.trim()),
+    onSuccess: () => { setSent(true); setSends((n) => n + 1); setWrong(0); setCode(''); setWait(RESEND_SECONDS) },
+  })
+  const confirm = useMutation({
+    mutationFn: (value: string) => api.manageSession(reference.trim(), phone.trim(), value),
+    onSuccess: (s) => onSession(s.token),
+    onError: () => { setWrong((n) => n + 1); setCode('') },
+  })
+  const triesLeft = TRIES_PER_CODE - wrong
+  const restart = () => { setSent(false); setCode(''); setWrong(0); ask.reset(); confirm.reset() }
+  const submit = (value: string) => { if (value.length === 6 && triesLeft > 0) confirm.mutate(value) }
+
   return (
-    <Paper className="panel" radius="lg" p="xl" maw={520}>
-      <Stack gap="sm">
-        <TextInput label="Booking reference" placeholder="BK…" value={reference} disabled={sent}
-          onChange={(e) => setReference(e.currentTarget.value.toUpperCase())} />
-        <TextInput label="Phone number you booked with" placeholder="0977 123 456" value={phone} disabled={sent}
-          onChange={(e) => setPhone(e.currentTarget.value)} />
-        {!sent && (
-          <Button color="teal" radius="xl" loading={ask.isPending} disabled={!reference.trim() || !phone.trim()} onClick={() => ask.mutate()}>
-            Send me a code
-          </Button>
-        )}
-        {ask.error && <ApiError error={ask.error} />}
-        {sent && (
-          <>
-            <Alert color="teal" variant="light">If these details match a paid booking, a 6-digit code is on its way to that phone. It works for 10 minutes.</Alert>
-            <TextInput label="Code from the SMS" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.currentTarget.value.replace(/\D/g, ''))} />
-            <Group>
-              <Button color="teal" radius="xl" leftSection={<IconLock size={16} />} loading={confirm.isPending} disabled={code.length !== 6}
-                onClick={() => confirm.mutate()}>Open my booking</Button>
-              <Button variant="subtle" color="gray" onClick={() => { setSent(false); setCode('') }}>Start again</Button>
-            </Group>
-            {confirm.error && <ApiError error={confirm.error} />}
-          </>
-        )}
-        <Text size="xs" c="dimmed">TransitHub staff will never ask you for this code.</Text>
-      </Stack>
+    <div className="manage-layout">
+    <Paper className="panel manage-form" radius="lg" p="xl">
+      <ol className="manage-steps" aria-label="Steps">
+        <li className={sent ? 'done' : 'current'}><span>{sent ? <IconCheck size={13} stroke={3} /> : 1}</span>Your booking</li>
+        <li className={sent ? 'current' : ''}><span>2</span>Code from SMS</li>
+      </ol>
+
+      {!sent ? (
+        <>
+          <Title order={3} fz={22} mb={4}>Find your booking</Title>
+          <Text size="sm" c="dimmed" mb="md">Use the reference from the text message we sent when you paid.</Text>
+          <Stack gap="sm">
+            <TextInput label="Booking reference" placeholder="BK…" value={reference} size="md" leftSection={<IconTicket size={18} />}
+              onChange={(e) => setReference(e.currentTarget.value.toUpperCase().replace(/\s/g, ''))} />
+            <TextInput label="Phone number you booked with" placeholder="0977 123 456" value={phone} size="md" inputMode="tel"
+              leftSection={<IconPhone size={18} />} onChange={(e) => setPhone(e.currentTarget.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && reference.trim() && phone.trim()) ask.mutate() }} />
+            <Button color="teal" radius="xl" size="md" mt={4} loading={ask.isPending} disabled={!reference.trim() || !phone.trim()}
+              rightSection={<IconArrowRight size={18} />} onClick={() => ask.mutate()}>
+              Send me a code
+            </Button>
+            {ask.error && <ApiError error={ask.error} />}
+          </Stack>
+        </>
+      ) : (
+        <>
+          <Title order={3} fz={22} mb={4}>Enter your code</Title>
+          <div className="manage-sent-to">
+            <IconMessage2 size={18} />
+            <div>
+              <Text size="sm">If <b>{reference.trim()}</b> was booked with <b>{formatPhone(phone.trim())}</b>, we've sent a 6-digit code to that phone.</Text>
+              <Text size="xs" c="dimmed">It can take up to a minute to arrive and works for 10 minutes.</Text>
+            </div>
+            <Button size="compact-xs" variant="subtle" color="gray" onClick={restart}>Change</Button>
+          </div>
+
+          <Text size="sm" fw={600} mt="lg" mb={8}>Code from the SMS</Text>
+          <PinInput length={6} type="number" oneTimeCode size="lg" value={code} onChange={setCode} onComplete={submit}
+            error={confirm.isError} disabled={confirm.isPending || triesLeft <= 0} aria-label="Code from the SMS" className="manage-pin" />
+          {sends > 1 && <Text size="xs" c="dimmed" mt={8}>Use the newest code. Earlier codes stop working when a new one is sent.</Text>}
+
+          {confirm.isError && (
+            triesLeft > 0
+              ? <Alert mt="md" color="red" variant="light" title="That code didn't work">
+                  Check the newest SMS and try again. {triesLeft === 1 ? 'You have 1 try left' : `You have ${triesLeft} tries left`} with this code.
+                </Alert>
+              : <Alert mt="md" color="orange" variant="light" title="Too many tries">
+                  For your safety this code no longer works. Ask for a new code below.
+                </Alert>
+          )}
+
+          <Button mt="lg" fullWidth color="teal" radius="xl" size="md" leftSection={<IconLock size={16} />} loading={confirm.isPending}
+            disabled={code.length !== 6 || triesLeft <= 0} onClick={() => submit(code)}>Open my booking</Button>
+          <Group justify="center" gap={6} mt="sm">
+            <Text size="sm" c="dimmed">No code?</Text>
+            {wait > 0
+              ? <Text size="sm" c="dimmed">Send a new one in {wait}s</Text>
+              : <Button size="compact-sm" variant="subtle" color="teal" loading={ask.isPending} onClick={() => ask.mutate()}>Send a new code</Button>}
+          </Group>
+          {ask.error && <ApiError error={ask.error} />}
+        </>
+      )}
+
+      <Group gap={6} wrap="nowrap" mt="lg" className="manage-safety">
+        <IconShieldLock size={16} />
+        <Text size="xs">Never share this code. TransitHub and bus company staff will never ask you for it.</Text>
+      </Group>
     </Paper>
+    <aside className="manage-help">
+      <Text fw={700} mb="md">What you can do here</Text>
+      <ul className="manage-help-list">
+        <li><span className="manage-help-icon"><IconUserEdit size={18} /></span>
+          <div><b>Correct a passenger's name</b><Text size="sm" c="dimmed">Fix a spelling so it matches their ID at boarding.</Text></div></li>
+        <li><span className="manage-help-icon"><IconArrowBackUp size={18} /></span>
+          <div><b>Cancel a ticket</b><Text size="sm" c="dimmed">Any refund follows the bus company's policy and goes back to the number you paid from.</Text></div></li>
+        <li><span className="manage-help-icon"><IconTicket size={18} /></span>
+          <div><b>See your trip and seats</b><Text size="sm" c="dimmed">Check the departure time, seats and each ticket's status.</Text></div></li>
+      </ul>
+      <div className="manage-help-note">
+        <IconMessage2 size={18} />
+        <Text size="sm"><b>Can't find your reference?</b> It starts with BK and is in the text message we sent after you paid.</Text>
+      </div>
+    </aside>
+    </div>
   )
 }
 
 function Managed({ session, onEnded }: { session: string; onEnded: () => void }) {
   const qc = useQueryClient()
+  const [done, setDone] = useState<string | null>(null)
   const booking = useQuery({ queryKey: ['managed-booking', session], queryFn: () => api.managedBooking(session), retry: false })
   const ended = booking.error instanceof ApiProblem && booking.error.status === 401
   if (ended) {
@@ -80,49 +163,66 @@ function Managed({ session, onEnded }: { session: string; onEnded: () => void })
       <Button color="teal" radius="xl" w="fit-content" onClick={onEnded}>Get a new code</Button></Stack>
   }
   const b = booking.data
-  const update = (next: ManagedBooking) => qc.setQueryData(['managed-booking', session], next)
+  const update = (next: ManagedBooking, done: string) => { qc.setQueryData(['managed-booking', session], next); setDone(done) }
   return (
-    <Stack gap="md">
+    <Stack gap="lg">
       {booking.error && <ApiError error={booking.error} />}
       {b && (
         <>
-          <Paper className="panel" radius="lg" p="lg">
-            <Group justify="space-between">
-              <div><Text size="xs" c="dimmed" tt="uppercase" fw={700}>Booking {b.reference}</Text>
-                <Title order={3}>{b.fromStop} to {b.toStop}</Title>
-                <Text size="sm">{b.companyName} · {dayTime(b.departsAt)}</Text></div>
-              <Button variant="subtle" color="gray" onClick={onEnded}>Close</Button>
-            </Group>
-            <Text size="xs" c="dimmed" mt="xs">Names can be changed until {dayTime(b.changesUntil)}. Refunds follow {b.companyName}'s policy and are sent back to the number you paid from.</Text>
+          <Paper className="panel managed-head" radius="lg" p="lg">
+            <div>
+              <Group gap={8} mb={4}>
+                <Text size="xs" c="dimmed" tt="uppercase" fw={700} lts={0.5}>Booking {b.reference}</Text>
+                <Badge size="sm" variant="light" color="teal" leftSection={<IconShieldCheck size={12} />}>Confirmed by SMS code</Badge>
+              </Group>
+              <Title order={2} fz={24}>{b.fromStop} to {b.toStop}</Title>
+              <Text size="sm" c="dimmed">{b.companyName} · {dayTime(b.departsAt)}</Text>
+            </div>
+            <Button variant="default" radius="xl" onClick={onEnded}>I'm done</Button>
           </Paper>
-          <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
-            {b.tickets.map((t) => <TicketCard key={t.reference} t={t} session={session} requiresId={b.requiresPassengerId} onChanged={update} />)}
+
+          <div className="managed-rules">
+            <div><IconClock size={18} /><Text size="sm"><b>Name changes</b> until {dayTime(b.changesUntil)}. You keep the same seat.</Text></div>
+            <div><IconCash size={18} /><Text size="sm"><b>Refunds</b> follow {b.companyName}'s policy and go back only to the number you paid from.</Text></div>
+          </div>
+
+          {done && <Alert color="teal" variant="light" icon={<IconCheck size={18} />} withCloseButton onClose={() => setDone(null)}>{done}</Alert>}
+
+          <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
+            {b.tickets.map((t) => <TicketCard key={t.reference} t={t} b={b} session={session} onChanged={update} />)}
           </SimpleGrid>
+          <Text size="xs" c="dimmed">For your safety, this page closes 30 minutes after you entered your code.</Text>
         </>
       )}
     </Stack>
   )
 }
 
-function TicketCard({ t, session, requiresId, onChanged }: { t: ManagedTicket; session: string; requiresId: boolean; onChanged: (b: ManagedBooking) => void }) {
+function TicketCard({ t, b, session, onChanged }: { t: ManagedTicket; b: ManagedBooking; session: string; onChanged: (b: ManagedBooking, done: string) => void }) {
+  const requiresId = b.requiresPassengerId
   const [renaming, setRenaming] = useState(false)
+  const [sure, setSure] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   const [name, setName] = useState(t.name)
   const [idNumber, setIdNumber] = useState('')
   const rename = useMutation({ mutationFn: () => api.manageName(session, t.reference, name.trim(), idNumber.trim() || null),
-    onSuccess: (b) => { onChanged(b); setRenaming(false) } })
-  const cancel = useMutation({ mutationFn: () => api.manageCancel(session, t.reference), onSuccess: (b) => { onChanged(b); setCancelling(false) } })
-  const status = ({ ISSUED: ['Valid', 'teal'], BOARDED: ['Boarded', 'teal'], CANCELLED: ['Cancelled', 'gray'], MOVED: ['Moved', 'gray'], NO_SHOW: ['Not used', 'gray'] } as Record<string, [string, string]>)[t.status] ?? [t.status, 'gray']
+    onSuccess: (next) => { onChanged(next, `The name on ${t.reference} is now ${name.trim()}. The old name stays in the ticket's history.`); setRenaming(false) } })
+  const cancel = useMutation({ mutationFn: () => api.manageCancel(session, t.reference),
+    onSuccess: (next) => { onChanged(next, `${t.reference} is cancelled and seat ${t.seatNumber} is back on sale.`); setCancelling(false) } })
+  const refund = t.refundStatus && ({ REQUESTED: ['Refund waiting for the bus company to approve', 'orange'], APPROVED: ['Refund approved, being paid', 'teal'],
+    PAID: ['Refund paid back to your number', 'teal'], REFUSED: ['Refund refused by the bus company', 'red'] } as Record<string, [string, string]>)[t.refundStatus]
   return (
-    <Paper className="panel" radius="lg" p="lg">
-      <Group justify="space-between" mb="xs"><Text fw={700}>{t.reference}</Text><Badge variant="light" color={status[1]}>{status[0]}</Badge></Group>
-      <Text>{t.name}{t.type === 'CHILD' ? ' (child)' : ''} · Seat {t.seatNumber}</Text>
-      <Text size="sm" c="dimmed">{kwacha(t.price)}</Text>
-      {t.refundStatus && <Text size="sm" mt={4}>Refund: {({ REQUESTED: 'waiting for the bus company to approve', APPROVED: 'approved, being paid', PAID: 'paid back', REFUSED: 'refused' } as Record<string, string>)[t.refundStatus] ?? t.refundStatus}</Text>}
-      <Group mt="sm">
-        {t.canChangeName && <Button size="xs" variant="light" color="teal" radius="xl" onClick={() => setRenaming(true)}>Change name</Button>}
-        {t.canCancel && <Button size="xs" variant="light" color="red" radius="xl" onClick={() => setCancelling(true)}>Cancel ticket</Button>}
-      </Group>
+    <div className="managed-ticket">
+      <BoardingPass ticket={t} company={b.companyName} fromStop={b.fromStop} toStop={b.toStop}
+        departsAt={b.departsAt} arrivesAt={b.arrivesAt} bus={b.busRegistration} />
+      <div className="managed-ticket-actions">
+        <Text size="sm" c="dimmed">{kwacha(t.price)}{t.type === 'CHILD' ? ' · child fare' : ''}</Text>
+        {refund && <Badge variant="light" color={refund[1]}>{refund[0]}</Badge>}
+        <Group gap="xs" ml="auto">
+          {t.canChangeName && <Button size="xs" variant="light" color="teal" radius="xl" leftSection={<IconUserEdit size={14} />} onClick={() => { setName(t.name); setRenaming(true) }}>Change name</Button>}
+          {t.canCancel && <Button size="xs" variant="subtle" color="red" radius="xl" leftSection={<IconArrowBackUp size={14} />} onClick={() => { setSure(false); setCancelling(true) }}>Cancel ticket</Button>}
+        </Group>
+      </div>
 
       <Modal opened={renaming} onClose={() => setRenaming(false)} centered radius="lg" title={<Text fw={700}>Change the name on {t.reference}</Text>}>
         <Stack gap="sm">
@@ -136,16 +236,22 @@ function TicketCard({ t, session, requiresId, onChanged }: { t: ManagedTicket; s
 
       <Modal opened={cancelling} onClose={() => setCancelling(false)} centered radius="lg" title={<Text fw={700}>Cancel {t.reference}?</Text>}>
         <Stack gap="sm">
-          <Text>Seat {t.seatNumber} will go back on sale. {t.refundIfCancelled != null && t.refundIfCancelled > 0
-            ? <>You'll get <b>{kwacha(t.refundIfCancelled)}</b> back, to the number you paid from, once the bus company approves.</>
-            : <>Under the bus company's policy, <b>no refund</b> is due this close to departure.</>}</Text>
+          <div className="managed-refund">
+            <Text size="sm" c="dimmed">You get back</Text>
+            <Text fw={800} fz={28} className="tabular">{kwacha(t.refundIfCancelled != null && t.refundIfCancelled > 0 ? t.refundIfCancelled : 0)}</Text>
+            <Text size="xs" c="dimmed">of {kwacha(t.price)} paid{t.refundIfCancelled != null && t.refundIfCancelled > 0
+              ? ', to the number you paid from, once the bus company approves.'
+              : '. Under the bus company\'s policy, no refund is due this close to departure.'}</Text>
+          </div>
+          <Text size="sm">{t.name}'s seat {t.seatNumber} goes back on sale. This can't be undone.</Text>
+          <Checkbox checked={sure} onChange={(e) => setSure(e.currentTarget.checked)} label={`Yes, cancel ${t.name}'s ticket`} />
           {cancel.error && <ApiError error={cancel.error} />}
           <Group>
-            <Button color="red" radius="xl" loading={cancel.isPending} onClick={() => cancel.mutate()}>Cancel ticket</Button>
+            <Button color="red" radius="xl" disabled={!sure} loading={cancel.isPending} onClick={() => cancel.mutate()}>Cancel ticket</Button>
             <Button variant="subtle" color="gray" onClick={() => setCancelling(false)}>Keep it</Button>
           </Group>
         </Stack>
       </Modal>
-    </Paper>
+    </div>
   )
 }

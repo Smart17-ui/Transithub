@@ -498,6 +498,7 @@ export type ManagedTicket = {
 }
 export type ManagedBooking = {
   reference: string; companyName: string; routeName: string; fromStop: string; toStop: string; departsAt: string
+  arrivesAt: string; busRegistration: string | null
   changesUntil: string; requiresPassengerId: boolean; tickets: ManagedTicket[]
 }
 

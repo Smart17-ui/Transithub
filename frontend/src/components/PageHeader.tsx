@@ -10,12 +10,12 @@ export function PageHeader({ icon: IconComponent, section, title, description, a
   return (
     <Group justify="space-between" align="flex-end" wrap="wrap" gap="md" className="page-header no-print">
       <Group gap="md" align="center" wrap="nowrap">
-        <ThemeIcon size={48} radius="md" variant="light" color="teal" className="page-header-icon">
-          <IconComponent size={26} stroke={1.6} />
+        <ThemeIcon size={40} radius="md" variant="light" color="teal" className="page-header-icon">
+          <IconComponent size={22} stroke={1.6} />
         </ThemeIcon>
         <div>
           <Text className="page-header-section">{section}</Text>
-          <Title order={1} className="page-header-title">{title}</Title>
+          <Title order={1} fz={26} lh={1.2} className="page-header-title">{title}</Title>
           {description && <Text c="dimmed" size="sm" mt={4} maw={720}>{description}</Text>}
         </div>
       </Group>

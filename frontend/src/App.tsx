@@ -14,6 +14,7 @@ import { ContactPage } from './pages/ContactPage'
 import { EnquiriesPage } from './pages/EnquiriesPage'
 import { LandingPage } from './pages/LandingPage'
 import { ServicesPage } from './pages/ServicesPage'
+import { SupportPage } from './pages/SupportPage'
 import { RegisterCompanyPage } from './pages/RegisterCompanyPage'
 import { ScrollToLocation } from './components/PublicPage'
 import { NewRegistrationPage } from './pages/NewRegistrationPage'
@@ -106,6 +107,8 @@ function App() {
             <Route path="/auth/callback" element={<AuthCallback onSignedIn={setUser} />} />
             <Route path="/" element={user ? <QueuePage token={user.access_token} /> : <LandingPage />} />
             <Route path="/services" element={<ServicesPage />} />
+            <Route path="/services/:audience" element={<ServicesPage />} />
+            <Route path="/support" element={<SupportPage />} />
             <Route path="/about" element={<AboutPage />} />
             <Route path="/contact" element={<ContactPage />} />
             <Route path="/register" element={<RegisterCompanyPage />} />
@@ -192,7 +195,7 @@ function App() {
 }
 
 /** Website pages that stay public even when someone is signed in. */
-const PUBLIC_PATHS = ['/find-a-bus', '/manage-booking', '/services', '/about', '/contact', '/register', '/sign-in', '/auth/callback']
+const PUBLIC_PATHS = ['/find-a-bus', '/manage-booking', '/services', '/services/travellers', '/services/companies', '/support', '/about', '/contact', '/register', '/sign-in', '/auth/callback']
 /** Online booking pages (a trip's seats, a booking) are public too: passengers have no account. */
 const isPublicPath = (path: string) => PUBLIC_PATHS.includes(path) || path.startsWith('/find-a-bus/') || path.startsWith('/booking/') || path.startsWith('/t/')
 
@@ -221,6 +224,9 @@ function PageTitle({ signedIn }: { signedIn: boolean }) {
       '/find-a-bus': 'Find a bus',
       '/manage-booking': 'Manage booking',
       '/services': 'Services',
+      '/services/travellers': 'Services for travellers',
+      '/services/companies': 'Services for bus companies',
+      '/support': 'Help and support',
       '/about': 'About us',
       '/contact': 'Contact us',
       '/register': 'Register your bus company',

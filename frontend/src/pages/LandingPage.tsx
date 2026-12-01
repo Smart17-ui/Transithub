@@ -1,11 +1,13 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { Button, Group, Paper, Text, Title } from '@mantine/core'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import coachCity from '../assets/photos/coach-city.jpg'
 import coachHighway from '../assets/photos/coach-highway.jpg'
 import driver from '../assets/photos/driver.jpg'
 import { company } from '../brand/company'
 import { RouteArt } from '../components/RouteArt'
+import { zambiaToday } from '../lib/ticketing'
+import { SearchForm } from './FindBusPage'
 import { SiteFooter } from '../components/SiteFooter'
 
 /**
@@ -29,30 +31,28 @@ export function LandingPage() {
 }
 
 function Hero() {
+  const navigate = useNavigate()
   return (
     <section className="hero" aria-labelledby="hero-title">
       <div className="hero-copy">
-        <span className="hero-kicker"><span className="hero-dot" aria-hidden />Online booking launching soon</span>
+        <span className="hero-kicker"><span className="hero-dot hero-dot-live" aria-hidden />Book online · Pay with mobile money</span>
         <Title order={1} id="hero-title" className="hero-title">Bus travel in Zambia,<br /><span>made simple.</span></Title>
         <Text className="hero-lead">
           Find your bus, book your seat and pay with mobile money, all with bus companies that TransitHub has checked.
         </Text>
         <Text className="hero-sublead">
-          Run a bus company? TransitHub helps you sell more tickets and run your business with ease.
+          Run a bus company? <a href="#companies" className="hero-link">See how TransitHub helps you sell more seats →</a>
         </Text>
-        <Group mt="xl" gap="md">
-          <Button size="md" radius="xl" color="teal" component={Link} to="/find-a-bus">
-            Find a bus <span className="button-arrow">→</span>
-          </Button>
-          <Button size="md" radius="xl" variant="outline" className="hero-secondary" component="a" href="#companies">
-            I run a bus company
-          </Button>
-        </Group>
       </div>
 
       <div className="hero-visual">
         <img src={coachCity} alt="A modern intercity coach ready for boarding" className="hero-photo" width={640} height={427} />
         <TicketPreview />
+      </div>
+
+      <div className="hero-search">
+        <SearchForm inline initial={{ from: '', to: '', date: zambiaToday() }}
+          onSearch={(q) => navigate(`/find-a-bus?${new URLSearchParams(q)}`)} />
       </div>
 
       <ul className="hero-strip" aria-label="Why travel with TransitHub">
@@ -166,7 +166,7 @@ function ForPassengers() {
           <Title order={2} id="passengers-title" className="section-title">Your journey, made easy</Title>
         </div>
         <Text c="dimmed" className="section-lead">
-          Booking a bus seat should be as easy as sending money. Here is how it will work when online booking opens.
+          Booking a bus seat should be as easy as sending money. Here is how it works.
         </Text>
       </div>
 
@@ -186,11 +186,11 @@ function ForPassengers() {
       <div className="passenger-banner">
         <img src={driver} alt="A smiling coach driver at the wheel" className="passenger-banner-photo" width={480} height={320} loading="lazy" />
         <div className="passenger-banner-body">
-          <span className="soon-pill"><span className="hero-dot" aria-hidden />Launching soon</span>
-          <Title order={3} className="passenger-banner-title">Online booking is on its way</Title>
+          <span className="soon-pill"><span className="hero-dot hero-dot-live" aria-hidden />More companies joining</span>
+          <Title order={3} className="passenger-banner-title">Every company you can book has been checked</Title>
           <Text c="dimmed" mt={8} lh={1.65} maw={560}>
-            We are bringing Zambia’s bus companies on board first, so that every company you book with has been
-            checked by our team. Online booking opens as soon as they are ready.
+            Our team checks each bus company's registration and road service licence before it can sell on TransitHub.
+            Don't see your route yet? More of Zambia's bus companies are coming on board.
           </Text>
           <div className="passenger-banner-actions">
             <Button radius="xl" color="teal" component={Link} to="/register">
@@ -231,7 +231,7 @@ function ForCompanies() {
           <ul className="tick-list">{companyBenefits.map((b) => <li key={b}>{b}</li>)}</ul>
           <Group mt="xl" gap="md">
             <Button radius="xl" color="teal" component={Link} to="/register">Register your company</Button>
-            <Button radius="xl" variant="default" component={Link} to="/services">See all services</Button>
+            <Button radius="xl" variant="default" component={Link} to="/services/companies">See all services</Button>
           </Group>
           <Text size="xs" c="dimmed" mt="md">Registration is open now. Ticket sales and business tools launch in stages.</Text>
         </div>
@@ -375,29 +375,44 @@ function Trust() {
 
 /** The final call to action for bus companies, with reassurance and a direct line. */
 function ClosingBand() {
-  const points = ['Registration is open now', 'Our team helps you apply', 'Be ready when online booking launches']
+  const points = [
+    { icon: <IconTicket />, title: 'Online and at the counter', text: 'One seat map, so a seat is never sold twice.' },
+    { icon: <IconWallet />, title: 'Paid to your own account', text: 'Mobile money goes straight to your company.' },
+    { icon: <IconShield />, title: 'Help when you need it', text: 'Our team guides you through setting up.' },
+  ]
   return (
     <section className="cta-band" aria-labelledby="closing-title">
       <RouteArt />
       <div className="cta-content">
         <Text size="xs" fw={700} tt="uppercase" lts={1} className="cta-eyebrow">For bus and coach companies</Text>
-        <Title order={2} id="closing-title" className="cta-title">Ready to grow with TransitHub?</Title>
+        <Title order={2} id="closing-title" className="cta-title">Fill more seats with TransitHub</Title>
         <Text className="cta-lead">
-          Join the bus companies getting ready for online booking in Zambia. Registering is simple, and our team is here
-          to help you every step of the way.
+          Sell tickets at your counters and online from one system. Passengers find your buses, choose their seats and
+          pay with mobile money, and you see every sale as it happens.
         </Text>
-        <ul className="cta-points">{points.map((point) => <li key={point}>{point}</li>)}</ul>
+        <ul className="cta-points">
+          {points.map((p) => (
+            <li key={p.title}>
+              <span className="cta-point-icon" aria-hidden>{p.icon}</span>
+              <span><b>{p.title}</b><span className="cta-point-text">{p.text}</span></span>
+            </li>
+          ))}
+        </ul>
       </div>
       <div className="cta-actions">
+        <div>
+          <Text fw={700} size="lg" c="white">Register your company</Text>
+          <Text size="sm" className="cta-actions-note">Apply online. We check your documents and let you know the outcome.</Text>
+        </div>
         <Button size="lg" radius="xl" color="teal" component={Link} to="/register" fullWidth>
-          Register your company <span className="button-arrow">→</span>
+          Start registration <span className="button-arrow">→</span>
         </Button>
-        <Button size="lg" radius="xl" variant="outline" className="hero-secondary" component={Link} to="/contact" fullWidth>
-          Talk to our team
+        <Button size="md" radius="xl" variant="subtle" className="cta-talk" component={Link} to="/contact" fullWidth>
+          Talk to our team first
         </Button>
         {company.phone && (
           <Text size="sm" className="cta-phone">
-            Prefer to talk? Call <a href={`tel:${company.phone.replace(/\s/g, '')}`}>{company.phone}</a>
+            Or call <a href={`tel:${company.phone.replace(/\s/g, '')}`}>{company.phone}</a>
           </Text>
         )}
       </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { freeSeats, kwacha, kwachaShort, seatRows, stopPairs, timeOf, zambiaToday } from './ticketing'
+import { freeSeats, kwacha, kwachaShort, seatRows, stopPairs, timeOf, zambiaToday, formatPhone } from './ticketing'
 
 describe('seatRows', () => {
   it('numbers a 2+2 coach row by row with the aisle in the middle', () => {
@@ -54,5 +54,12 @@ describe('stopPairs', () => {
 describe('freeSeats', () => {
   it('counts a seat taken on two overlapping stretches once', () => {
     expect(freeSeats(60, [3, 7, 7])).toBe(58)
+  })
+})
+
+describe('formatPhone', () => {
+  it('groups a Zambian number for reading and leaves anything else alone', () => {
+    expect(formatPhone('+260966555102')).toBe('+260 966 555 102')
+    expect(formatPhone('0977 123 456')).toBe('0977 123 456')
   })
 })

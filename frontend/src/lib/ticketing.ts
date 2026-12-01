@@ -42,3 +42,9 @@ export function stopPairs(stopNames: string[]): { from: number; to: number; labe
 
 /** Seats still free for a stretch, given those taken for any overlapping part of it. */
 export const freeSeats = (seatCount: number, taken: number[]) => seatCount - new Set(taken).size
+
+/** "+260966555102" → "+260 966 555 102" (easier to read and check). */
+export const formatPhone = (phone: string) => {
+  const m = /^\+260(\d{3})(\d{3})(\d{3})$/.exec(phone.replace(/\s/g, ''))
+  return m ? `+260 ${m[1]} ${m[2]} ${m[3]}` : phone
+}

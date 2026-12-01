@@ -51,9 +51,11 @@ export function FindBusPage() {
   )
 }
 
-function SearchForm({ initial, onSearch }: {
+export function SearchForm({ initial, onSearch, inline = false }: {
   initial: { from: string; to: string; date: string }
   onSearch: (q: { from: string; to: string; date: string }) => void
+  /** One row (landing hero) instead of stacked fields. */
+  inline?: boolean
 }) {
   const towns = useQuery({ queryKey: ['public-towns'], queryFn: api.publicTowns, staleTime: 5 * 60_000 })
   const [from, setFrom] = useState(initial.from)
@@ -65,6 +67,20 @@ function SearchForm({ initial, onSearch }: {
   const submit = (e: FormEvent) => {
     e.preventDefault()
     if (from.trim() && to.trim() && !same) onSearch({ from: from.trim(), to: to.trim(), date })
+  }
+  if (inline) {
+    return (
+      <Paper component="form" onSubmit={submit} className="bus-search bus-search-inline" radius="lg" p="sm">
+        <Autocomplete label="From" placeholder="e.g. Lusaka" data={towns.data ?? []} value={from} onChange={setFrom}
+          leftSection={<IconMapPin size={16} />} />
+        <ActionIcon variant="light" color="teal" radius="xl" aria-label="Swap from and to" className="bus-search-swap"
+          onClick={() => { setFrom(to); setTo(from) }}><IconArrowsExchange size={16} /></ActionIcon>
+        <Autocomplete label="To" placeholder="e.g. Livingstone" data={towns.data ?? []} value={to} onChange={setTo}
+          leftSection={<IconMapPin size={16} />} error={same ? 'Choose a different town' : undefined} />
+        <TextInput label="Date" type="date" value={date} min={today} max={last} onChange={(e) => setDate(e.currentTarget.value || today)} />
+        <Button type="submit" color="teal" size="md" className="bus-search-go" disabled={!from.trim() || !to.trim() || same}>Find buses</Button>
+      </Paper>
+    )
   }
   return (
     <Paper component="form" onSubmit={submit} className="bus-search" radius="lg" p="lg">
@@ -88,7 +104,7 @@ function SearchForm({ initial, onSearch }: {
 function Offer({ offer: o }: { offer: TripOffer }) {
   const minutes = Math.round((new Date(o.arrivesAt).getTime() - new Date(o.departsAt).getTime()) / 60_000)
   return (
-    <Paper className="panel bus-offer" radius="lg" p="lg">
+    <Paper className="panel panel-interactive bus-offer" radius="lg" p="lg">
       <div className="bus-offer-head">
         <Group gap={8} wrap="nowrap"><IconBus size={20} /><Text fw={800} size="lg">{o.companyName}</Text></Group>
         <Text size="xs" c="dimmed">{o.routeName}</Text>

@@ -1,15 +1,15 @@
 import { useMemo, useState } from 'react'
 import {
-  Alert, Badge, Button, Checkbox, Group, Paper, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput, UnstyledButton,
+  Alert, Badge, Button, Checkbox, Chip, Group, Paper, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput, UnstyledButton,
 } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
 import { MissingSetup, PageHeader } from '../components/PageHeader'
 import { IconBus, IconTicket } from '@tabler/icons-react'
 import { api, ApiProblem } from '../api/client'
-import type { SeatMap, TripSummary } from '../api/types'
+import type { SalesShift, SeatMap, TripSummary } from '../api/types'
 import { ApiError, useMe } from '../components/common'
-import { CounterTools } from './CounterTools'
+import { CloseShiftButton, CounterTools } from './CounterTools'
 import { freeSeats, kwacha, seatRows, timeOf, zambiaToday } from '../lib/ticketing'
 
 /**
@@ -30,16 +30,38 @@ export function CounterPage({ token }: { token: string }) {
       {shift.isPending ? <Text c="dimmed">Loading your shift…</Text>
         : !shift.data ? <OpenShift token={token} />
         : shift.data.status !== 'OPEN' ? <Alert color="orange" title="Shift being checked">You have closed your shift. A supervisor is checking your cash; you can start a new shift after that.</Alert>
-        : <><Sell token={token} /><CounterTools token={token} shift={shift.data} /></>}
-      {shift.data && (
-        <Paper className="panel" radius="lg" p="md">
-          <Group justify="space-between" wrap="wrap">
-            <Text size="sm"><b>{shift.data.officeName}</b> · shift since {timeOf(shift.data.openedAt)} · {shift.data.ticketsSold} ticket{shift.data.ticketsSold === 1 ? '' : 's'} sold</Text>
-            <Text size="sm">Mobile money taken {kwacha(shift.data.mobileMoney)}</Text>
-          </Group>
-        </Paper>
-      )}
+        : <>
+            <ShiftBar token={token} shift={shift.data} />
+            {zambiaDay(shift.data.openedAt) < zambiaToday()
+              ? <Alert color="orange" variant="light" title="Yesterday's shift is still open">
+                  Close it and count your drawer first, so yesterday's cash isn't mixed with today's. Then start today's shift.
+                </Alert>
+              : <Sell token={token} />}
+            <CounterTools token={token} />
+          </>}
     </Stack>
+  )
+}
+
+const zambiaDay = (iso: string) => zambiaToday(new Date(iso))
+
+/** The shift at a glance, at the top: where, since when, what was sold, what should be in the drawer. */
+function ShiftBar({ token, shift }: { token: string; shift: SalesShift }) {
+  const today = zambiaDay(shift.openedAt) === zambiaToday()
+  const since = today ? timeOf(shift.openedAt)
+    : new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Lusaka', weekday: 'long', hour: '2-digit', minute: '2-digit' }).format(new Date(shift.openedAt))
+  return (
+    <Paper className={`panel shift-bar${today ? '' : ' shift-bar-stale'}`} p="md">
+      <div className="shift-bar-place">
+        <Text size="xs" c="dimmed" tt="uppercase" fw={700} lts={0.5}>Your shift</Text>
+        <Text fw={800}>{shift.officeName}</Text>
+        <Text size="xs" c={today ? 'dimmed' : 'orange'}>since {since}</Text>
+      </div>
+      <div className="shift-bar-figure"><Text size="xs" c="dimmed">Tickets sold</Text><Text fw={800} size="lg" className="tabular">{shift.ticketsSold}</Text></div>
+      <div className="shift-bar-figure"><Text size="xs" c="dimmed">Cash in your drawer</Text><Text fw={800} size="lg" className="tabular">{kwacha(shift.cashIn - shift.cashOut)}</Text></div>
+      <div className="shift-bar-figure"><Text size="xs" c="dimmed">Mobile money</Text><Text fw={800} size="lg" className="tabular">{kwacha(shift.mobileMoney)}</Text></div>
+      <CloseShiftButton token={token} shift={shift} prominent={!today} />
+    </Paper>
   )
 }
 
@@ -73,6 +95,14 @@ function Sell({ token }: { token: string }) {
           <Text fw={700}>1. Trip</Text>
           <TextInput type="date" size="xs" value={day} onChange={(e) => { if (e.currentTarget.value) { setDay(e.currentTarget.value); setTrip(null) } }} />
         </Group>
+        <Chip.Group value={day} onChange={(v) => { if (typeof v === 'string') { setDay(v); setTrip(null) } }}>
+          <Group gap={6} mb="sm">
+            {[0, 1, 2].map((n) => {
+              const d = zambiaToday(new Date(Date.now() + n * 86_400_000))
+              return <Chip key={d} value={d} size="xs" variant="light">{n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric' }).format(new Date(`${d}T12:00:00`))}</Chip>
+            })}
+          </Group>
+        </Chip.Group>
         <Stack gap={6}>
           {sellable.map((t) => (
             <UnstyledButton key={t.id} onClick={() => setTrip(t)} className={`trip-pick${trip?.id === t.id ? ' trip-pick-active' : ''}`}>

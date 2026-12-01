@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  Alert, Badge, Button, Group, Loader, Paper, SegmentedControl, SimpleGrid, Stack, Text, TextInput, Title,
+  Alert, Badge, Button, Group, Loader, Paper, Progress, SegmentedControl, SimpleGrid, Stack, Text, TextInput, Title,
 } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-import { IconArmchair, IconClockHour4 } from '@tabler/icons-react'
+import { IconArmchair, IconCircleCheck, IconClockHour4, IconClockX, IconLock, IconPrinter, IconReceiptRefund, IconSteeringWheel } from '@tabler/icons-react'
 import { api } from '../api/client'
 import type { HoldPassenger, OnlineBooking, PublicSeatMap } from '../api/types'
+import { BookingSteps } from '../components/BookingSteps'
 import { ApiError } from '../components/common'
 import { PublicPage } from '../components/PublicPage'
-import { kwacha, seatRows, timeOf } from '../lib/ticketing'
+import { formatPhone, kwacha, seatRows, timeOf } from '../lib/ticketing'
 
 /**
  * Online booking for guests (Release 3 §5.2, R3-2, R3-4): choose up to six seats on the
@@ -74,61 +75,99 @@ function Choose({ map, from, to }: { map: PublicSeatMap; from: number; to: numbe
   const ready = chosen.length > 0 && phone.trim().length >= 9
     && chosen.every((s) => draft(s).name.trim() && (!map.requiresPassengerId || draft(s).type === 'CHILD' || draft(s).idNumber.trim()))
 
+  const free = map.seatCount - map.taken.length
   return (
-    <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
-      <Paper className="panel" radius="lg" p="lg">
-        <Group justify="space-between" mb="xs">
-          <Text fw={700}>1. Choose up to {map.maxSeats} seats</Text>
-          <Text size="sm" c="dimmed">{map.seatCount - map.taken.length} free</Text>
-        </Group>
-        <Group gap="md" mb="sm"><Badge variant="light" color="teal">Free</Badge><Badge variant="filled" color="gray">Taken</Badge>
-          <Text size="xs" c="dimmed">Front of the bus at the top</Text></Group>
-        <div className="seat-map">
-          {rows.map((row, r) => (
-            <div key={r} className="seat-row">
-              {row.map((n, i) => n === null ? <span key={i} className="seat-aisle" /> : (
-                <button key={i} type="button" disabled={taken.has(n)} aria-pressed={chosen.includes(n)} aria-label={`Seat ${n}`}
-                  className={`seat${taken.has(n) ? ' seat-taken' : ''}${chosen.includes(n) ? ' seat-selected' : ''}`}
-                  onClick={() => toggle(n)}>{n}</button>
+    <>
+      <BookingSteps current={chosen.length === 0 ? 0 : 1} />
+      <div className="book-layout">
+        <Paper className="panel" p="lg">
+          <Group justify="space-between" align="flex-start" mb="sm" wrap="nowrap">
+            <div>
+              <Text fw={700} size="lg">Choose up to {map.maxSeats} seats</Text>
+              <Text size="sm" c="dimmed">Tap a seat for each passenger. Grey seats are taken for your journey.</Text>
+            </div>
+            <Badge variant="light" color={free <= 5 ? 'orange' : 'teal'} size="lg">{free} free</Badge>
+          </Group>
+          <div className="seat-legend">
+            <span><i className="legend-swatch legend-free" />Free</span>
+            <span><i className="legend-swatch legend-chosen" />Your seats</span>
+            <span><i className="legend-swatch legend-taken" />Taken</span>
+          </div>
+          <div className="bus-shell">
+            <div className="bus-front"><IconSteeringWheel size={18} stroke={1.6} /><span>Front of the bus</span></div>
+            <div className="seat-map seat-map-lg">
+              {rows.map((row, r) => (
+                <div key={r} className="seat-row">
+                  {row.map((n, i) => n === null ? <span key={i} className="seat-aisle" /> : (
+                    <button key={i} type="button" disabled={taken.has(n)} aria-pressed={chosen.includes(n)}
+                      aria-label={taken.has(n) ? `Seat ${n}, taken` : `Seat ${n}`}
+                      className={`seat${taken.has(n) ? ' seat-taken' : ''}${chosen.includes(n) ? ' seat-selected' : ''}`}
+                      onClick={() => toggle(n)}>{n}</button>
+                  ))}
+                </div>
               ))}
             </div>
-          ))}
-        </div>
-      </Paper>
+          </div>
+        </Paper>
 
-      <Paper className="panel" radius="lg" p="lg">
-        <Text fw={700} mb="sm">2. Who is travelling</Text>
-        {chosen.length === 0 && <Text c="dimmed" size="sm">Choose a seat for each passenger on the map.</Text>}
-        <Stack gap="md">
-          {chosen.map((s) => (
-            <div key={s}>
-              <Group gap="xs" mb={4}><IconArmchair size={16} /><Text fw={600}>Seat {s}</Text></Group>
-              <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="xs">
-                <TextInput placeholder="Full name" aria-label={`Name for seat ${s}`} value={draft(s).name}
-                  onChange={(e) => setDraft(s, { name: e.currentTarget.value })} />
-                {map.childFare != null
-                  ? <SegmentedControl size="xs" value={draft(s).type} onChange={(v) => setDraft(s, { type: v as Draft['type'] })}
-                      data={[{ value: 'ADULT', label: `Adult ${kwacha(map.adultFare)}` }, { value: 'CHILD', label: `Child ${kwacha(map.childFare)}` }]} />
-                  : <Text size="sm" c="dimmed">Adult {kwacha(map.adultFare)}</Text>}
-                {map.requiresPassengerId && draft(s).type === 'ADULT' && (
-                  <TextInput placeholder="NRC or passport number" aria-label={`ID for seat ${s}`} value={draft(s).idNumber}
-                    onChange={(e) => setDraft(s, { idNumber: e.currentTarget.value })} />
-                )}
-              </SimpleGrid>
-            </div>
-          ))}
-          <TextInput label="Your mobile number" required placeholder="0977 123 456" value={phone} onChange={(e) => setPhone(e.currentTarget.value)}
-            description="Your ticket and booking updates come by SMS to this number." />
-          <Group justify="space-between">
-            <Text fw={800} size="xl">{kwacha(total)}</Text>
-            <Button color="teal" radius="xl" size="md" disabled={!ready} loading={hold.isPending} onClick={() => hold.mutate()}>
-              Hold seats for {map.holdMinutes} minutes
-            </Button>
-          </Group>
+        <Paper className="panel book-summary" p="lg">
+          <Text size="xs" c="dimmed" tt="uppercase" fw={700} lts={0.6}>Your trip</Text>
+          <Text fw={800} size="lg" mt={2}>{map.companyName}</Text>
+          <div className="trip-line">
+            <div><Text fw={800} size="xl" className="tabular">{timeOf(map.departsAt)}</Text><Text size="sm">{map.fromStop}</Text></div>
+            <div className="trip-line-track" aria-hidden />
+            <div style={{ textAlign: 'right' }}><Text fw={800} size="xl" className="tabular">{timeOf(map.arrivesAt)}</Text><Text size="sm">{map.toStop}</Text></div>
+          </div>
+          <Text size="xs" c="dimmed">{dayTime(map.departsAt).split(',')[0]} · {map.routeName}</Text>
+
+          <div className="book-summary-section">
+            <Text fw={700} mb="xs">Who is travelling</Text>
+            {chosen.length === 0 && (
+              <div className="empty-hint"><IconArmchair size={22} stroke={1.5} /><Text size="sm">Choose a seat on the bus to add a passenger.</Text></div>
+            )}
+            <Stack gap="sm">
+              {chosen.map((seat) => (
+                <div key={seat} className="passenger-row">
+                  <Group justify="space-between" mb={6}>
+                    <Badge variant="filled" color="teal" leftSection={<IconArmchair size={12} />}>Seat {seat}</Badge>
+                    <Button variant="subtle" color="gray" size="compact-xs" onClick={() => toggle(seat)}>Remove</Button>
+                  </Group>
+                  <Stack gap={6}>
+                    <TextInput placeholder="Full name, as on their ID" aria-label={`Name for seat ${seat}`} value={draft(seat).name}
+                      onChange={(e) => setDraft(seat, { name: e.currentTarget.value })} />
+                    {map.childFare != null
+                      ? <SegmentedControl size="xs" fullWidth value={draft(seat).type} onChange={(v) => setDraft(seat, { type: v as Draft['type'] })}
+                          data={[{ value: 'ADULT', label: `Adult · ${kwacha(map.adultFare)}` }, { value: 'CHILD', label: `Child · ${kwacha(map.childFare)}` }]} />
+                      : <Text size="xs" c="dimmed">Adult fare {kwacha(map.adultFare)}</Text>}
+                    {map.requiresPassengerId && draft(seat).type === 'ADULT' && (
+                      <TextInput placeholder="NRC or passport number" aria-label={`ID for seat ${seat}`} value={draft(seat).idNumber}
+                        onChange={(e) => setDraft(seat, { idNumber: e.currentTarget.value })} />
+                    )}
+                  </Stack>
+                </div>
+              ))}
+            </Stack>
+          </div>
+
+          <div className="book-summary-section">
+            <TextInput label="Your mobile number" required placeholder="0977 123 456" value={phone} onChange={(e) => setPhone(e.currentTarget.value)}
+              description="Your tickets and booking updates come by SMS to this number." />
+          </div>
+
+          <div className="book-summary-total">
+            <Text c="dimmed" size="sm">{chosen.length} seat{chosen.length === 1 ? '' : 's'}</Text>
+            <Text fw={800} size="xl" className="tabular">{kwacha(total)}</Text>
+          </div>
           {hold.error && <ApiError error={hold.error} />}
-        </Stack>
-      </Paper>
-    </SimpleGrid>
+          <Button color="teal" size="md" fullWidth mt="sm" disabled={!ready} loading={hold.isPending} onClick={() => hold.mutate()}>
+            Hold my seats and continue
+          </Button>
+          <Group gap={6} mt="xs" justify="center" wrap="nowrap">
+            <IconLock size={14} /><Text size="xs" c="dimmed">Nothing is charged yet. Your seats are held for {map.holdMinutes} minutes while you pay.</Text>
+          </Group>
+        </Paper>
+      </div>
+    </>
   )
 }
 
@@ -165,7 +204,7 @@ export function BookingPage() {
 function BookingSummary({ b, token, onRelease, releasing, onChanged }: {
   b: OnlineBooking; token: string; onRelease: () => void; releasing: boolean; onChanged: (next?: OnlineBooking) => void
 }) {
-  const left = useCountdown(b.status === 'HELD' ? b.heldUntil : null, () => onChanged())
+  const { left, share } = useCountdown(b.status === 'HELD' ? b.heldUntil : null, () => onChanged())
   // While the prompt is on the payer's phone, ask every few seconds; TransitHub asks the provider.
   useEffect(() => {
     if (b.status !== 'PAYING') return
@@ -173,71 +212,127 @@ function BookingSummary({ b, token, onRelease, releasing, onChanged }: {
     return () => clearInterval(timer)
   }, [b.status, b.id, token]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
-      <Paper className="panel" radius="lg" p="lg">
-        <Group justify="space-between" mb="sm">
-          <div><Text size="xs" c="dimmed" tt="uppercase" fw={700}>Booking</Text><Title order={3}>{b.reference}</Title></div>
-          <StatusBadge status={b.status} />
+    <>
+      <BookingSteps current={b.status === 'PAID' ? 3 : 2} />
+      <div className="book-layout">
+        <Paper className="panel" p="lg">
+          {b.status === 'HELD' && (
+            <Stack gap="md">
+              <div>
+                <Group justify="space-between" mb={6}>
+                  <Group gap="xs"><IconClockHour4 size={18} /><Text fw={700}>Your seats are held</Text></Group>
+                  <Text fw={800} size="lg" className="tabular" c={share < 0.25 ? 'red' : undefined}>{left}</Text>
+                </Group>
+                <Progress value={share * 100} color={share < 0.25 ? 'red' : 'teal'} size="sm" radius="xl" aria-label="Time left to pay" />
+              </div>
+              <PayForm b={b} token={token} onPaying={onChanged} />
+              <Button variant="subtle" color="gray" w="fit-content" loading={releasing} onClick={onRelease}>Let these seats go</Button>
+            </Stack>
+          )}
+          {b.status === 'PAYING' && (
+            <div className="state-panel">
+              <div className="state-icon state-icon-wait"><Loader size={28} color="teal" /></div>
+              <Title order={3}>Approve the payment on your phone</Title>
+              <Text c="dimmed" maw={440}>Enter your PIN when the {kwacha(b.total)} prompt appears. This page updates by itself, so keep it open.</Text>
+            </div>
+          )}
+          {b.status === 'PAID' && (
+            <Stack gap="md">
+              <div className="state-panel state-panel-row">
+                <div className="state-icon state-icon-ok"><IconCircleCheck size={30} /></div>
+                <div>
+                  <Title order={3}>You're booked</Title>
+                  <Text c="dimmed">We've sent a link to your tickets by SMS to {formatPhone(b.contactPhone)}. Show a ticket, or booking {b.reference}, when you board.</Text>
+                </div>
+              </div>
+              <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="md">
+                {b.tickets.map((t) => (
+                  <BoardingPass key={t.reference} ticket={t} company={b.companyName} fromStop={b.fromStop} toStop={b.toStop}
+                    departsAt={b.departsAt} arrivesAt={b.arrivesAt} />
+                ))}
+              </SimpleGrid>
+              <Text size="sm">Need to change a name or cancel? <Link to="/manage-booking">Manage your booking</Link> with reference {b.reference}.</Text>
+            </Stack>
+          )}
+          {b.status === 'REFUND_DUE' && (
+            <div className="state-panel">
+              <div className="state-icon state-icon-warn"><IconReceiptRefund size={28} /></div>
+              <Title order={3}>Your payment came in after the bus filled up</Title>
+              <Text c="dimmed" maw={460}>You'll get {kwacha(b.total)} back in full, to the number you paid from. We've sent you an SMS.</Text>
+              <Button component={Link} to="/find-a-bus" color="teal">Find another bus</Button>
+            </div>
+          )}
+          {(b.status === 'FAILED' || b.status === 'EXPIRED' || b.status === 'RELEASED') && (
+            <div className="state-panel">
+              <div className="state-icon state-icon-muted"><IconClockX size={28} /></div>
+              <Title order={3}>{b.status === 'FAILED' ? "The payment didn't go through in time" : b.status === 'EXPIRED' ? 'The time to pay ran out' : 'You let these seats go'}</Title>
+              <Text c="dimmed">Nothing was charged, and the seats are back on sale.</Text>
+              <Button component={Link} to="/find-a-bus" color="teal">Find another bus</Button>
+            </div>
+          )}
+        </Paper>
+
+        <Paper className="panel book-summary" p="lg">
+          <Group justify="space-between" align="flex-start">
+            <div><Text size="xs" c="dimmed" tt="uppercase" fw={700} lts={0.6}>Booking</Text><Text fw={800} size="lg" className="tabular">{b.reference}</Text></div>
+            <StatusBadge status={b.status} />
+          </Group>
+          <Text fw={700} mt="sm">{b.companyName}</Text>
+          <div className="trip-line">
+            <div><Text fw={800} size="xl" className="tabular">{timeOf(b.departsAt)}</Text><Text size="sm">{b.fromStop}</Text></div>
+            <div className="trip-line-track" aria-hidden />
+            <div style={{ textAlign: 'right' }}><Text fw={800} size="xl" className="tabular">{timeOf(b.arrivesAt)}</Text><Text size="sm">{b.toStop}</Text></div>
+          </div>
+          <Text size="xs" c="dimmed">{dayTime(b.departsAt).split(',')[0]} · {b.routeName}</Text>
+          <div className="book-summary-section">
+            <Stack gap={6}>
+              {b.seats.map((seat) => (
+                <Group key={seat.seatNumber} justify="space-between" wrap="nowrap">
+                  <Text size="sm"><b>Seat {seat.seatNumber}</b> · {seat.name}{seat.type === 'CHILD' ? ' (child)' : ''}</Text>
+                  <Text size="sm" className="tabular">{kwacha(seat.price)}</Text>
+                </Group>
+              ))}
+            </Stack>
+          </div>
+          <div className="book-summary-total">
+            <Text c="dimmed" size="sm">Total</Text>
+            <Text fw={800} size="xl" className="tabular">{kwacha(b.total)}</Text>
+          </div>
+          <Text size="xs" c="dimmed" mt="xs">SMS updates go to {formatPhone(b.contactPhone)}.</Text>
+        </Paper>
+      </div>
+    </>
+  )
+}
+
+/** One ticket as a boarding pass: what the conductor checks at a glance. */
+export function BoardingPass({ ticket: t, company, fromStop, toStop, departsAt, arrivesAt, bus }: {
+  ticket: { reference: string; seatNumber: number; name: string; type: string; status: string }
+  company: string; fromStop: string; toStop: string; departsAt: string; arrivesAt: string; bus?: string | null
+}) {
+  const valid = t.status === 'ISSUED' || t.status === 'BOARDED'
+  const label = ({ ISSUED: 'Valid', BOARDED: 'Boarded', CANCELLED: 'Cancelled', MOVED: 'Moved', NO_SHOW: 'Not used' } as Record<string, string>)[t.status] ?? t.status
+  return (
+    <div className={`boarding-pass${valid ? '' : ' boarding-pass-void'}`}>
+      <div className="boarding-pass-top">
+        <Group justify="space-between" wrap="nowrap">
+          <Text fw={800}>{company}</Text>
+          <Badge variant={valid ? 'filled' : 'light'} color={valid ? 'teal' : 'gray'}>{label}</Badge>
         </Group>
-        <Stack gap={6}>
-          {b.seats.map((s) => (
-            <Group key={s.seatNumber} justify="space-between">
-              <Text>Seat {s.seatNumber} · {s.name}{s.type === 'CHILD' ? ' (child)' : ''}</Text><Text>{kwacha(s.price)}</Text>
-            </Group>
-          ))}
-          <Group justify="space-between" mt="xs"><Text fw={800}>Total</Text><Text fw={800} size="lg">{kwacha(b.total)}</Text></Group>
-          <Text size="sm" c="dimmed">SMS updates go to {b.contactPhone}.</Text>
-        </Stack>
-      </Paper>
-      <Paper className="panel" radius="lg" p="lg">
-        {b.status === 'HELD' && (
-          <Stack gap="sm">
-            <Group gap="xs"><IconClockHour4 size={18} /><Text fw={700}>Your seats are held for {left}</Text></Group>
-            <PayForm b={b} token={token} onPaying={onChanged} />
-            <Button variant="subtle" color="gray" w="fit-content" loading={releasing} onClick={onRelease}>Let these seats go</Button>
-          </Stack>
-        )}
-        {b.status === 'PAYING' && (
-          <Stack gap="sm" align="flex-start">
-            <Group gap="xs"><Loader size="sm" color="teal" /><Text fw={700}>Approve the payment on your phone</Text></Group>
-            <Text size="sm" c="dimmed">Enter your PIN when the {kwacha(b.total)} prompt appears. This page updates by itself; keep it open.</Text>
-          </Stack>
-        )}
-        {b.status === 'PAID' && (
-          <Stack gap="sm">
-            <Text fw={700} c="teal">Paid. Your tickets are confirmed.</Text>
-            {b.tickets.map((t) => (
-              <Group key={t.reference} justify="space-between">
-                <Text size="sm">Seat {t.seatNumber} · {t.name}</Text><Text size="sm" fw={700}>{t.reference}</Text>
-              </Group>
-            ))}
-            <Text size="sm">We've sent a link to your tickets by SMS to {b.contactPhone}. Show the tickets, or this booking reference, when you board.</Text>
-            <Text size="sm">Need to change a name or cancel? <Link to="/manage-booking">Manage your booking</Link> with reference {b.reference}.</Text>
-          </Stack>
-        )}
-        {b.status === 'REFUND_DUE' && (
-          <Stack gap="sm">
-            <Text fw={700}>Your payment came in after the bus filled up</Text>
-            <Text size="sm" c="dimmed">You will get {kwacha(b.total)} back in full, to the number you paid from. We have sent you an SMS.</Text>
-            <Button component={Link} to="/find-a-bus" color="teal" radius="xl" w="fit-content">Find another bus</Button>
-          </Stack>
-        )}
-        {b.status === 'FAILED' && (
-          <Stack gap="sm">
-            <Text fw={700}>The payment didn't go through in time</Text>
-            <Text size="sm" c="dimmed">Nothing was charged, and the seats are back on sale.</Text>
-            <Button component={Link} to="/find-a-bus" color="teal" radius="xl" w="fit-content">Try again</Button>
-          </Stack>
-        )}
-        {(b.status === 'EXPIRED' || b.status === 'RELEASED') && (
-          <Stack gap="sm">
-            <Text fw={700}>{b.status === 'EXPIRED' ? 'The time to pay ran out' : 'You let these seats go'}</Text>
-            <Text size="sm" c="dimmed">The seats are back on sale. Nothing was charged.</Text>
-            <Button component={Link} to="/find-a-bus" color="teal" radius="xl" w="fit-content">Find another bus</Button>
-          </Stack>
-        )}
-      </Paper>
-    </SimpleGrid>
+        <div className="trip-line">
+          <div><Text size="xs" c="dimmed">From</Text><Text fw={800} size="lg">{fromStop}</Text><Text size="sm" className="tabular">{timeOf(departsAt)}</Text></div>
+          <div className="trip-line-track" aria-hidden />
+          <div style={{ textAlign: 'right' }}><Text size="xs" c="dimmed">To</Text><Text fw={800} size="lg">{toStop}</Text><Text size="sm" className="tabular">{timeOf(arrivesAt)}</Text></div>
+        </div>
+      </div>
+      <div className="boarding-pass-tear" aria-hidden />
+      <div className="boarding-pass-bottom">
+        <div><Text size="xs" c="dimmed">Passenger</Text><Text fw={700}>{t.name}{t.type === 'CHILD' ? ' (child)' : ''}</Text></div>
+        <div><Text size="xs" c="dimmed">Date</Text><Text fw={700}>{dayTime(departsAt).split(',')[0]}</Text></div>
+        <div className="boarding-pass-seat"><Text size="xs" c="dimmed">Seat</Text><Text fw={800} className="tabular">{t.seatNumber}</Text></div>
+        <div style={{ gridColumn: '1 / -1' }}><Text size="xs" c="dimmed">Ticket{bus ? ` · Bus ${bus}` : ''}</Text><Text fw={700} ff="monospace">{t.reference}</Text></div>
+      </div>
+    </div>
   )
 }
 
@@ -270,13 +365,22 @@ function PayForm({ b, token, onPaying }: { b: OnlineBooking; token: string; onPa
           someone else, carry on; otherwise you don't need to pay again.
         </Alert>
       )}
-      <SegmentedControl fullWidth value={network} onChange={(v) => setNetwork(v as Network)} data={NETWORKS} />
+      <div className="network-tiles" role="radiogroup" aria-label="Mobile money network">
+        {NETWORKS.map((n) => (
+          <button key={n.value} type="button" role="radio" aria-checked={network === n.value}
+            className={`network-tile network-${n.value}${network === n.value ? ' network-tile-on' : ''}`} onClick={() => setNetwork(n.value)}>
+            <span className="network-dot" aria-hidden />{n.label}
+          </button>
+        ))}
+      </div>
       <TextInput label="Number paying" value={payer} onChange={(e) => setPayer(e.currentTarget.value)}
         description="You'll get a prompt on this phone to approve the payment." error={detected && detected !== network ? 'This number is on another network' : undefined} />
       {pay.error && <ApiError error={pay.error} />}
-      <Button color="teal" radius="xl" size="md" loading={pay.isPending} disabled={!payer.trim() || (!!detected && detected !== network)} onClick={() => pay.mutate()}>
+      <Button color="teal" size="md" fullWidth loading={pay.isPending} disabled={!payer.trim() || (!!detected && detected !== network)} onClick={() => pay.mutate()}>
         Pay {kwacha(b.total)}
       </Button>
+      <Group gap={6} justify="center" wrap="nowrap"><IconLock size={14} />
+        <Text size="xs" c="dimmed">Paid straight to the bus company's verified account. TransitHub never asks for your PIN.</Text></Group>
     </Stack>
   )
 }
@@ -289,7 +393,7 @@ function StatusBadge({ status }: { status: OnlineBooking['status'] }) {
   return <Badge color={s[1]} variant="light" size="lg">{s[0]}</Badge>
 }
 
-/** "9:41" until the moment; calls onDone once when it passes. */
+/** "9:41" until the moment, and the share of the 10-minute hold left; calls onDone once when it passes. */
 function useCountdown(until: string | null, onDone: () => void) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -300,7 +404,7 @@ function useCountdown(until: string | null, onDone: () => void) {
   const ms = until ? new Date(until).getTime() - now : 0
   useEffect(() => { if (until && ms <= 0) onDone() }, [until, ms <= 0]) // eslint-disable-line react-hooks/exhaustive-deps
   const s = Math.max(0, Math.ceil(ms / 1000))
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+  return { left: `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, share: Math.min(1, s / 600) }
 }
 
 /**
@@ -320,22 +424,12 @@ export function TicketLinkPage() {
           <Stack gap="md">
             <Group justify="space-between">
               <Text>Booking <b>{t.bookingReference}</b>{t.busRegistration ? ` · Bus ${t.busRegistration}` : ''}</Text>
-              <Button variant="light" color="teal" radius="xl" onClick={() => window.print()}>Print</Button>
+              <Button variant="light" color="teal" leftSection={<IconPrinter size={16} />} onClick={() => window.print()}>Print</Button>
             </Group>
             <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
               {t.tickets.map((x) => (
-                <Paper key={x.reference} className="panel" radius="lg" p="lg">
-                  <Group justify="space-between" mb="xs">
-                    <Text size="xs" c="dimmed" tt="uppercase" fw={700}>Ticket</Text>
-                    <Badge variant="light" color={x.status === 'ISSUED' || x.status === 'BOARDED' ? 'teal' : 'gray'}>
-                      {({ ISSUED: 'Valid', BOARDED: 'Boarded', CANCELLED: 'Cancelled', MOVED: 'Moved', NO_SHOW: 'Not used' } as Record<string, string>)[x.status] ?? x.status}
-                    </Badge>
-                  </Group>
-                  <Title order={3}>{x.reference}</Title>
-                  <Text mt="xs">{x.name}{x.type === 'CHILD' ? ' (child)' : ''}</Text>
-                  <Text fw={800} size="xl">Seat {x.seatNumber}</Text>
-                  <Text size="sm" c="dimmed">{t.fromStop} → {t.toStop} · {dayTime(t.departsAt)}</Text>
-                </Paper>
+                <BoardingPass key={x.reference} ticket={x} company={t.companyName} fromStop={t.fromStop} toStop={t.toStop}
+                  departsAt={t.departsAt} arrivesAt={t.arrivesAt} bus={t.busRegistration} />
               ))}
             </SimpleGrid>
           </Stack>
