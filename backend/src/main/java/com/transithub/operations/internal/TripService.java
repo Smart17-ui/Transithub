@@ -256,7 +256,7 @@ class TripService {
         }
         int highest = tickets.stream().mapToInt(t -> t.highestSeatInUse(tripId)).max().orElse(0);
         if (highest > bus.seats()) {
-            throw new NetworkService.NetworkRuleException("Seat " + highest + " is already sold on this trip, but "
+            throw new NetworkService.NetworkRuleException("Seat " + highest + " is already sold, or being paid for online, on this trip, but "
                     + bus.registration() + " has only " + bus.seats() + " seats.");
         }
         int updated = jdbc.sql("""

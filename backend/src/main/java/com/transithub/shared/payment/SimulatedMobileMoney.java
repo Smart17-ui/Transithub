@@ -50,7 +50,17 @@ class SimulatedMobileMoney implements MobileMoneyCollections {
     @Override
     public String requestCollection(Network network, String payerPhone, long amountNgwee, String ourReference, Payee payee) {
         char last = payerPhone.charAt(payerPhone.length() - 1);
-        return "SIM-%d-%c-%d-%06d".formatted(clock.millis(), last, amountNgwee, RANDOM.nextInt(1_000_000));
+        String reference = "SIM-%d-%c-%d-%06d".formatted(clock.millis(), last, amountNgwee, RANDOM.nextInt(1_000_000));
+        requests.put(ourReference, reference);
+        return reference;
+    }
+
+    /** Requests made since this process started (enough for development and tests). */
+    private final java.util.Map<String, String> requests = new java.util.concurrent.ConcurrentHashMap<>();
+
+    @Override
+    public java.util.Optional<String> findRequest(String ourReference) {
+        return java.util.Optional.ofNullable(requests.get(ourReference));
     }
 
     @Override

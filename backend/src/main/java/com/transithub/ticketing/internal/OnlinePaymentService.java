@@ -20,7 +20,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.transithub.marketplace.OnlineSalesDirectory;
 import com.transithub.operations.TripDirectory;
@@ -38,14 +41,18 @@ import com.transithub.shared.storage.SecretSealer;
  *   <li>The amount is the booking's total, fixed when the seats were held; the destination
  *       is the company's verified payout account, read from TransitHub's own records at the
  *       moment of the request. Nothing the browser sends can change either (AC-R3-SEC-01).</li>
+ *   <li>The payment is recorded <em>before</em> the prompt is sent, with our reference (the
+ *       payment id) sent along, so no prompt reaches a phone without a record to match it.</li>
  *   <li>A payment counts only when TransitHub asks the provider itself and the answer matches
  *       the amount. Pending is never paid (BP-03 D, AC-R3-SEC-02).</li>
  *   <li>Each check locks the payment row, so two checks at once (the passenger's page and the
  *       background job) cannot both issue tickets; a booking has at most one confirmed payment
- *       (database rule), and tickets are issued only while the booking is PAYING.</li>
- *   <li>A payment confirmed after the hold lapsed gets other free seats on the same stretch,
- *       or a full refund if the bus is full or has left (R3-3). Money is never left without a
- *       ticket or a refund.</li>
+ *       (database rule).</li>
+ *   <li>Giving up on a silent payment ({@code TIMED_OUT}) frees the passenger to try again, but
+ *       TransitHub keeps asking the provider for {@link #WATCH_PERIOD}. Money confirmed late gets
+ *       seats or a full refund (R3-3); money that can't buy tickets (a second payment, a wrong
+ *       amount) is refunded in full to the number that paid ({@code UNMATCHED}, R3-14). Money is
+ *       never left without a ticket or a refund.</li>
  * </ul>
  */
 @Service
@@ -56,6 +63,9 @@ class OnlinePaymentService {
 
     /** A request the provider never answers is given up after this long (the passenger may try again). */
     static final Duration PAYMENT_TIMEOUT = Duration.ofMinutes(30);
+
+    /** How long TransitHub keeps asking about a payment it stopped waiting for. */
+    static final Duration WATCH_PERIOD = Duration.ofDays(2);
 
     private final JdbcClient jdbc;
     private final ObjectProvider<MobileMoneyCollections> providers;
@@ -68,10 +78,12 @@ class OnlinePaymentService {
     private final NotificationOutbox outbox;
     private final SecretSealer sealer;
     private final Clock clock;
+    private final TransactionTemplate tx;
 
     OnlinePaymentService(JdbcClient jdbc, ObjectProvider<MobileMoneyCollections> providers, OnlineBookingService bookings,
                          SalesService sales, RefundService refunds, OnlineSalesDirectory online, TripDirectory trips,
-                         AuditRecorder audit, NotificationOutbox outbox, SecretSealer sealer, Clock clock) {
+                         AuditRecorder audit, NotificationOutbox outbox, SecretSealer sealer, Clock clock,
+                         PlatformTransactionManager transactions) {
         this.jdbc = jdbc;
         this.providers = providers;
         this.bookings = bookings;
@@ -83,17 +95,23 @@ class OnlinePaymentService {
         this.outbox = outbox;
         this.sealer = sealer;
         this.clock = clock;
+        this.tx = new TransactionTemplate(transactions);
     }
 
     private record BookingRow(UUID id, UUID companyId, UUID tripId, int from, int to, String phone, long total,
                               String status, Instant heldUntil) {
     }
 
-    private record PaymentRow(UUID id, String provider, String network, String payerPhone, long amount,
-                              String providerReference, Instant requestedAt) {
+    private record PaymentRow(UUID id, UUID bookingId, String status, String provider, String network, String payerPhone,
+                              long amount, @Nullable String providerReference, Instant requestedAt) {
     }
 
     private record Passenger(int seat, String name, String type, @Nullable String idNumber, long price) {
+    }
+
+    /** A payment recorded and about to be sent to the provider. */
+    private record Requested(UUID paymentId, UUID bookingId, UUID companyId, Network network, String phone, long amount,
+                             MobileMoneyCollections.Payee payee) {
     }
 
     // --- the passenger pays -------------------------------------------------------------
@@ -101,13 +119,41 @@ class OnlinePaymentService {
     /**
      * Sends the payment prompt to the payer's phone. The payer may be someone else than the
      * booking's contact (a relative paying), on the network their number belongs to.
+     *
+     * <p>Three short steps, none holding a database transaction while the provider is called:
+     * record the payment; ask the provider; save the provider's reference. If the provider call
+     * fails, TransitHub asks whether the request arrived anyway before telling the passenger
+     * nothing was charged.
      */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     OnlineBookingService.Booking pay(UUID bookingId, String token, Network network, @Nullable String payerPhone) {
-        bookings.requireToken(bookingId, token);
         MobileMoneyCollections provider = providers.getIfAvailable();
         if (provider == null) {
             throw new TicketingRuleException("Online payment isn't available at the moment. Please try again later.");
         }
+        Requested r = tx.execute(s -> record(bookingId, token, network, payerPhone, provider.name()));
+        String providerReference;
+        try {
+            providerReference = provider.requestCollection(r.network(), r.phone(), r.amount(), r.paymentId().toString(), r.payee());
+        } catch (RuntimeException e) {
+            log.warn("Payment request {} for booking {} failed at the provider: {}", r.paymentId(), bookingId, e.getMessage());
+            Optional<String> arrived = findRequest(provider, r.paymentId());
+            if (arrived.isEmpty()) {
+                tx.executeWithoutResult(s -> notSent(r));
+                throw new TicketingRuleException("We couldn't reach the mobile-money service. Nothing was charged; please try again.");
+            }
+            providerReference = arrived.get();   // it reached the provider after all: the prompt is on the phone
+        }
+        String reference = providerReference;
+        tx.executeWithoutResult(s -> jdbc.sql("""
+                UPDATE payment SET provider_reference = :ref, version = version + 1 WHERE id = :id AND provider_reference IS NULL
+                """).param("ref", reference).param("id", r.paymentId()).update());
+        return bookings.booking(bookingId);
+    }
+
+    /** Step 1: checks, then the payment row (no provider reference yet) and the booking waiting on it. */
+    private Requested record(UUID bookingId, String token, Network network, @Nullable String payerPhone, String providerName) {
+        bookings.requireToken(bookingId, token);
         BookingRow b = lockBooking(bookingId);
         if (!"HELD".equals(b.status())) {
             throw new TicketingRuleException("PAYING".equals(b.status()) ? "A payment for this booking is already waiting on your phone."
@@ -116,6 +162,8 @@ class OnlinePaymentService {
         if (!b.heldUntil().isAfter(clock.instant())) {
             throw new TicketingRuleException("The time to pay ran out and the seats were released. Please choose your seats again.");
         }
+        // The bus may have been cancelled, or online sales closed, since the seats were held.
+        bookings.requireStillOnSale(b.companyId(), b.tripId());
         String phone = OnlineBookingService.normalisePhone(payerPhone == null || payerPhone.isBlank() ? b.phone() : payerPhone);
         if (networkOf(phone) != network) {
             throw new TicketingRuleException("This number isn't " + label(network) + ". Choose the network your number belongs to.");
@@ -125,26 +173,29 @@ class OnlinePaymentService {
                 .orElseThrow(() -> new TicketingRuleException("This bus company isn't taking online payments at the moment."));
 
         UUID paymentId = UuidV7.generate();
-        String providerReference;
-        try {
-            providerReference = provider.requestCollection(network, phone, b.total(), paymentId.toString(), payee);
-        } catch (RuntimeException e) {
-            log.warn("Payment request for booking {} failed at the provider: {}", bookingId, e.getMessage());
-            throw new TicketingRuleException("We couldn't reach the mobile-money service. Nothing was charged; please try again.");
-        }
         jdbc.sql("""
-                INSERT INTO payment (id, company_id, booking_id, provider, network, payer_phone, amount_ngwee, provider_reference,
+                INSERT INTO payment (id, company_id, booking_id, provider, network, payer_phone, amount_ngwee,
                                      requested_at, payout_account_id)
-                VALUES (:id, :c, :b, :provider, :network, :phone, :amount, :ref, :now, :payee)
+                VALUES (:id, :c, :b, :provider, :network, :phone, :amount, :now, :payee)
                 """)
-                .param("id", paymentId).param("c", b.companyId()).param("b", bookingId).param("provider", provider.name())
+                .param("id", paymentId).param("c", b.companyId()).param("b", bookingId).param("provider", providerName)
                 .param("network", network.name()).param("phone", phone).param("amount", b.total())
-                .param("ref", providerReference).param("now", now()).param("payee", payee.payoutAccountId()).update();
+                .param("now", now()).param("payee", payee.payoutAccountId()).update();
         jdbc.sql("UPDATE booking SET status = 'PAYING', version = version + 1 WHERE id = :id").param("id", bookingId).update();
         audit.record("payment.requested", "Payment", paymentId, b.companyId(), null,
                 Map.of("bookingId", bookingId.toString(), "network", network.name(), "amount", Kwacha.of(b.total()).toPlainString(),
                         "payoutAccountId", payee.payoutAccountId().toString()));
-        return bookings.booking(bookingId);
+        return new Requested(paymentId, bookingId, b.companyId(), network, phone, b.total(), payee);
+    }
+
+    /** The provider says it never got the request: the passenger may try again at once (still watched). */
+    private void notSent(Requested r) {
+        jdbc.sql("""
+                UPDATE payment SET status = 'TIMED_OUT', failure_reason = 'The request did not reach the mobile-money service.',
+                       settled_at = :now, version = version + 1
+                 WHERE id = :id AND status = 'REQUESTED'
+                """).param("now", now()).param("id", r.paymentId()).update();
+        paymentFailed(lockBooking(r.bookingId()), "payment.not-sent");
     }
 
     /** The passenger's page asks how the payment is going; TransitHub asks the provider. */
@@ -156,59 +207,142 @@ class OnlinePaymentService {
 
     // --- checking with the provider --------------------------------------------------------
 
-    /** Asks the provider about the booking's open payment, if any, and acts on a final answer. */
+    /** Asks the provider about every payment of the booking still waiting or still watched. */
     void check(UUID bookingId) {
-        Optional<PaymentRow> open = jdbc.sql("""
-                SELECT id, provider, network, payer_phone, amount_ngwee, provider_reference, requested_at
-                  FROM payment WHERE booking_id = :b AND status = 'REQUESTED'
+        List<UUID> watched = jdbc.sql("""
+                SELECT id FROM payment
+                 WHERE booking_id = :b AND (status = 'REQUESTED' OR (status = 'TIMED_OUT' AND requested_at > :since))
+                 ORDER BY requested_at
+                """).param("b", bookingId).param("since", Timestamp.from(clock.instant().minus(WATCH_PERIOD)))
+                .query(UUID.class).list();
+        watched.forEach(this::checkPayment);
+    }
+
+    /**
+     * Asks the provider about one payment and acts on a final answer. A payment we are waiting
+     * for (REQUESTED) times out after {@link #PAYMENT_TIMEOUT} even when the provider can't be
+     * reached; one we stopped waiting for (TIMED_OUT) is only ever moved on by a final answer.
+     */
+    void checkPayment(UUID paymentId) {
+        Optional<PaymentRow> row = jdbc.sql("""
+                SELECT id, booking_id, status, provider, network, payer_phone, amount_ngwee, provider_reference, requested_at
+                  FROM payment WHERE id = :id AND status IN ('REQUESTED', 'TIMED_OUT')
                    FOR UPDATE
-                """).param("b", bookingId)
-                .query((rs, n) -> new PaymentRow(rs.getObject("id", UUID.class), rs.getString("provider"),
-                        rs.getString("network"), rs.getString("payer_phone"), rs.getLong("amount_ngwee"),
-                        rs.getString("provider_reference"), rs.getTimestamp("requested_at").toInstant()))
+                """).param("id", paymentId)
+                .query((rs, n) -> new PaymentRow(rs.getObject("id", UUID.class), rs.getObject("booking_id", UUID.class),
+                        rs.getString("status"), rs.getString("provider"), rs.getString("network"), rs.getString("payer_phone"),
+                        rs.getLong("amount_ngwee"), rs.getString("provider_reference"), rs.getTimestamp("requested_at").toInstant()))
                 .optional();
-        if (open.isEmpty()) {
-            return;   // nothing waiting, or another check already settled it
+        if (row.isEmpty()) {
+            return;   // already final, or another check settled it
         }
-        PaymentRow p = open.get();
+        PaymentRow p = row.get();
+        markChecked(p.id());
+        boolean waiting = "REQUESTED".equals(p.status());
+        MobileMoneyCollections.Status status = ask(p);
+        if (status != null && status.state() == MobileMoneyCollections.State.CONFIRMED
+                && (status.transactionId() == null || status.transactionId().isBlank())) {
+            log.error("Payment {} reported paid without a transaction id: not accepted; still asking", p.id());
+            status = null;
+        }
+        if (status == null || status.state() == MobileMoneyCollections.State.PENDING) {
+            if (waiting && clock.instant().isAfter(p.requestedAt().plus(PAYMENT_TIMEOUT))) {
+                finishPayment(p, "TIMED_OUT", null, "No answer from the payer's phone.");
+                paymentFailed(lockBooking(p.bookingId()), "payment.timed-out");
+            }
+            return;
+        }
+        BookingRow b = lockBooking(p.bookingId());
+        switch (status.state()) {
+            case DECLINED -> {
+                finishPayment(p, "DECLINED", null, status.reason());
+                if (waiting) {
+                    paymentFailed(b, "payment.declined");
+                }
+            }
+            case CONFIRMED -> confirmed(b, p, status, waiting);
+            case PENDING -> throw new IllegalStateException("handled above");
+        }
+    }
+
+    /** Records that a payment was looked at, so the background check moves on to others. */
+    void markChecked(UUID paymentId) {
+        jdbc.sql("UPDATE payment SET last_checked_at = :now WHERE id = :id").param("now", now()).param("id", paymentId).update();
+    }
+
+    /** The provider's answer, or null when there is none (no provider, not found, or the call failed). */
+    private MobileMoneyCollections.@Nullable Status ask(PaymentRow p) {
         MobileMoneyCollections provider = providers.getIfAvailable();
         if (provider == null || !provider.name().equals(p.provider())) {
             log.warn("No payment provider {} to check payment {}", p.provider(), p.id());
+            return null;
+        }
+        String reference = p.providerReference();
+        if (reference == null) {
+            Optional<String> found = findRequest(provider, p.id());
+            if (found.isEmpty()) {
+                return null;
+            }
+            reference = found.get();
+            jdbc.sql("UPDATE payment SET provider_reference = :ref, version = version + 1 WHERE id = :id")
+                    .param("ref", reference).param("id", p.id()).update();
+        }
+        try {
+            return provider.status(reference);
+        } catch (RuntimeException e) {
+            log.warn("Could not ask the provider about payment {}: {}", p.id(), e.getMessage());
+            return null;
+        }
+    }
+
+    private Optional<String> findRequest(MobileMoneyCollections provider, UUID paymentId) {
+        try {
+            return provider.findRequest(paymentId.toString());
+        } catch (RuntimeException e) {
+            log.warn("Could not look up payment request {} at the provider: {}", paymentId, e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    /** The provider says the money arrived: tickets if it can buy them, otherwise a full refund. */
+    private void confirmed(BookingRow b, PaymentRow p, MobileMoneyCollections.Status status, boolean waiting) {
+        String transactionId = status.transactionId();
+        if (status.amountNgwee() != p.amount()) {
+            log.error("Payment {} confirmed with amount {} (asked {}): refunded, not accepted", p.id(), status.amountNgwee(), p.amount());
+            unmatched(b, p, status, "The amount paid did not match the booking.");
+            if (waiting) {
+                paymentFailed(b, "payment.mismatch");
+            }
             return;
         }
-        MobileMoneyCollections.Status status = provider.status(p.providerReference());
-        BookingRow b = lockBooking(bookingId);
-        switch (status.state()) {
-            case PENDING -> {
-                if (clock.instant().isAfter(p.requestedAt().plus(PAYMENT_TIMEOUT))) {
-                    finishPayment(p, "TIMED_OUT", null, "No answer from the payer's phone.");
-                    paymentFailed(b, "payment.timed-out");
-                }
-            }
-            case DECLINED -> {
-                finishPayment(p, "DECLINED", null, status.reason());
-                paymentFailed(b, "payment.declined");
-            }
-            case CONFIRMED -> {
-                if (status.amountNgwee() != p.amount() || status.transactionId() == null || status.transactionId().isBlank()) {
-                    // Never believed: the provider's answer doesn't match what we asked for.
-                    log.error("Payment {} confirmed with amount {} (asked {}) or no transaction id: not accepted",
-                            p.id(), status.amountNgwee(), p.amount());
-                    finishPayment(p, "DECLINED", null, "The provider's confirmation did not match the amount asked for.");
-                    paymentFailed(b, "payment.mismatch");
-                    return;
-                }
-                finishPayment(p, "CONFIRMED", status.transactionId(), null);
-                settle(b, p, status.transactionId());
-            }
+        boolean alreadyPaid = "PAID".equals(b.status()) || "REFUND_DUE".equals(b.status())
+                || jdbc.sql("SELECT count(*) FROM payment WHERE booking_id = :b AND status = 'CONFIRMED'")
+                        .param("b", b.id()).query(Long.class).single() > 0;
+        if (alreadyPaid) {
+            log.error("Payment {} confirmed for booking {} that was already paid: refunded", p.id(), b.id());
+            unmatched(b, p, status, "The booking had already been paid.");
+            return;
         }
+        finishPayment(p, "CONFIRMED", transactionId, null);
+        settle(b, p, transactionId);
+    }
+
+    /** Money that can't buy tickets goes back in full to the number that paid (R3-14). */
+    private void unmatched(BookingRow b, PaymentRow p, MobileMoneyCollections.Status status, String reason) {
+        finishPayment(p, "UNMATCHED", status.transactionId(), reason);
+        if (status.amountNgwee() <= 0) {
+            return;   // nothing arrived to give back
+        }
+        refunds.requestPaymentRefund(b.companyId(), b.id(), p.id(), status.amountNgwee(), "UNMATCHED_PAYMENT", reason);
+        outbox.enqueue("booking:" + b.id(), "booking.refund-due",
+                Map.of("reference", reference(b.id()), "amount", Kwacha.of(status.amountNgwee()).toPlainString()), b.companyId());
     }
 
     private void finishPayment(PaymentRow p, String status, @Nullable String transactionId, @Nullable String reason) {
         jdbc.sql("""
                 UPDATE payment SET status = :status, transaction_id = :tx, failure_reason = :reason, settled_at = :now,
                        version = version + 1
-                 WHERE id = :id AND status = 'REQUESTED'
+                 WHERE id = :id AND status IN ('REQUESTED', 'TIMED_OUT')
                 """).param("status", status).param("tx", transactionId).param("reason", reason).param("now", now())
                 .param("id", p.id()).update();
     }
@@ -216,9 +350,13 @@ class OnlinePaymentService {
     /** Declined or never answered: the passenger may try again while the seats are still held. */
     private void paymentFailed(BookingRow b, String action) {
         boolean stillHeld = b.heldUntil().isAfter(clock.instant());
-        jdbc.sql("UPDATE booking SET status = :status, closed_at = :closed, version = version + 1 WHERE id = :id AND status = 'PAYING'")
-                .param("status", stillHeld ? "HELD" : "FAILED").param("closed", stillHeld ? null : now()).param("id", b.id())
+        int updated = jdbc.sql("""
+                UPDATE booking SET status = :status, closed_at = :closed, version = version + 1 WHERE id = :id AND status = 'PAYING'
+                """).param("status", stillHeld ? "HELD" : "FAILED").param("closed", stillHeld ? null : now()).param("id", b.id())
                 .update();
+        if (updated == 0) {
+            return;   // the booking has moved on (a newer payment is waiting, or it is already paid)
+        }
         if (!stillHeld) {
             bookings.releaseSeats(b.id());
         }
@@ -226,12 +364,13 @@ class OnlinePaymentService {
     }
 
     /**
-     * The money has arrived: issue the tickets (R3-3 when the hold had lapsed). Runs once per
-     * booking: the booking must still be PAYING, and the payment row is locked by the caller.
+     * The money has arrived: issue the tickets (R3-3 when the hold had lapsed or the passenger
+     * had stopped waiting). Runs once per booking: the caller checked there is no other
+     * confirmed payment, and the payment row is locked.
      */
     private void settle(BookingRow b, PaymentRow p, String transactionId) {
         if (!"PAYING".equals(b.status())) {
-            log.error("Payment {} confirmed for booking {} in status {}: refund due", p.id(), b.id(), b.status());
+            log.info("Payment {} confirmed late for booking {} in status {}", p.id(), b.id(), b.status());
         }
         bookings.releaseSeats(b.id());   // the held claims make way for the tickets' own claims
         TripDirectory.Trip trip = trips.findForTicketing(b.tripId()).orElseThrow();
@@ -243,12 +382,13 @@ class OnlinePaymentService {
                         rs.getString("passenger_type"), rs.getString("passenger_id_number"), rs.getLong("price_ngwee")))
                 .list();
 
-        boolean canTravel = "PAYING".equals(b.status()) && trip.scheduled() && trip.departureAt().isAfter(clock.instant())
+        boolean canTravel = trip.scheduled() && trip.departureAt().isAfter(clock.instant())
                 && !(sales.requiresPassengerId(trip.routeId())
                      && passengers.stream().anyMatch(x -> "ADULT".equals(x.type()) && x.idNumber() == null));
         List<int[]> seats = canTravel ? seatsFor(trip, b, passengers) : null;   // [booked, given]
         if (seats == null) {
-            refunds.requestLatePaymentRefund(b.companyId(), b.id(), b.total());
+            refunds.requestPaymentRefund(b.companyId(), b.id(), p.id(), b.total(), "LATE_PAYMENT",
+                    "Paid when no seats were left");
             jdbc.sql("UPDATE booking SET status = 'REFUND_DUE', closed_at = :now, version = version + 1 WHERE id = :id")
                     .param("now", now()).param("id", b.id()).update();
             outbox.enqueue("booking:" + b.id(), "booking.refund-due",
@@ -298,14 +438,15 @@ class OnlinePaymentService {
     }
 
     /**
-     * Each passenger's own seat if it is still free; otherwise the lowest free seat on the
-     * same stretch. Null if not everyone can travel together on this bus (then a refund).
+     * Each passenger's own seat if it is still free and still on the bus (a smaller bus may
+     * have been assigned meanwhile); otherwise the lowest free seat on the same stretch. Null
+     * if not everyone can travel together on this bus (then a refund).
      */
     private @Nullable List<int[]> seatsFor(TripDirectory.Trip trip, BookingRow b, List<Passenger> passengers) {
         Set<Integer> taken = new HashSet<>(sales.takenSeats(trip.id(), b.from(), b.to()));
         List<int[]> result = new ArrayList<>();
         for (Passenger x : passengers) {
-            if (!taken.contains(x.seat())) {
+            if (x.seat() <= trip.seatCount() && !taken.contains(x.seat())) {
                 taken.add(x.seat());
                 result.add(new int[] {x.seat(), x.seat()});
             } else {

@@ -30,8 +30,10 @@ class TicketingHooks implements TripTickets, RecipientDirectory {
 
     @Override
     public int highestSeatInUse(UUID tripId) {
+        // Tickets and online holds alike (seat_claim): a bus can't shrink under a passenger who is paying.
         return jdbc.sql("""
-                SELECT coalesce(max(seat_number), 0) FROM ticket WHERE trip_id = :trip AND status IN ('ISSUED', 'BOARDED')
+                SELECT coalesce(max(seat_number), 0) FROM seat_claim
+                 WHERE trip_id = :trip AND active AND (expires_at IS NULL OR expires_at > clock_timestamp())
                 """).param("trip", tripId).query(Integer.class).single();
     }
 

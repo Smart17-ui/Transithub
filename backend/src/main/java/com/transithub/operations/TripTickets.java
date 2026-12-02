@@ -9,7 +9,7 @@ import java.util.UUID;
  */
 public interface TripTickets {
 
-    /** Highest seat number held by a live (issued or boarded) ticket; 0 when none. */
+    /** Highest seat number held by a live (issued or boarded) ticket or an online hold; 0 when none. */
     int highestSeatInUse(UUID tripId);
 
     /** Whether any live ticket exists on the trip. */

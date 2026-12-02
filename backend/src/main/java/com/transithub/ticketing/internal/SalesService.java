@@ -238,6 +238,11 @@ class SalesService {
                             + trip.stopAt(sale.toPosition()).orElseThrow().name() + ". Ask your Operations Manager."));
         }
         OnlineIssue online = override == null ? null : override.online();
+        boolean moved = override != null && override.movedFrom() != null;
+        if (online == null && reference != null && onlinePaymentUsed(companyId, method, reference)) {
+            // A transaction ID from an online booking's payment can't pay for a counter ticket too.
+            throw new TicketingRuleException("This transaction ID was already used to pay for an online booking.");
+        }
 
         UUID id = UuidV7.generate();
         long number = jdbc.sql("SELECT nextval('ticket_reference_seq')").query(Long.class).single();
@@ -255,7 +260,7 @@ class SalesService {
                 .param("name", name).param("phone", phone).param("idNumber", idNumber).param("type", type)
                 .param("price", price).param("method", method).param("payRef", reference)
                 .param("receipt", override == null ? null : override.manualReceiptNumber())
-                .param("shift", shiftId).param("by", online != null ? ONLINE_SELLER : me()).param("now", now())
+                .param("shift", shiftId).param("by", online != null && !moved ? ONLINE_SELLER : me()).param("now", now())
                 .param("movedFrom", override == null ? null : override.movedFrom())
                 .param("channel", online != null ? "ONLINE" : "COUNTER")
                 .param("booking", online == null ? null : online.bookingId())
@@ -267,8 +272,9 @@ class SalesService {
                 Map.of("reference", ticketReference, "tripId", trip.id().toString(), "seat", sale.seatNumber(),
                         "price", Kwacha.of(price).toPlainString(), "paymentMethod", method));
         Ticket ticket = find("t.id = :key", id).getFirst();
-        // Online bookings get one SMS for the whole booking, with the ticket link (3e).
-        if (phone != null && online == null) {
+        // Online bookings get one SMS for the whole booking, with the ticket link (3e); a moved
+        // ticket gets its own SMS, as at the counter.
+        if (phone != null && (online == null || moved)) {
             outbox.enqueue("ticket:" + id, "ticket.issued", smsParameters(ticket), companyId);
         }
         return ticket;
@@ -439,6 +445,18 @@ class SalesService {
                  ORDER BY seat_number
                 """)
                 .param("trip", tripId).param("from", from).param("to", to).query(Integer.class).list();
+    }
+
+    /** Whether a mobile-money transaction ID already paid for an online booking of the company. */
+    private boolean onlinePaymentUsed(UUID companyId, String method, String reference) {
+        return jdbc.sql("""
+                SELECT EXISTS (SELECT 1 FROM payment
+                                WHERE company_id = :c AND network = :method AND upper(transaction_id) = :ref)
+                    OR EXISTS (SELECT 1 FROM ticket
+                                WHERE company_id = :c AND channel = 'ONLINE' AND payment_method = :method
+                                  AND upper(payment_reference) = :ref)
+                """).param("c", companyId).param("method", method).param("ref", reference)
+                .query(Boolean.class).single();
     }
 
     boolean requiresPassengerId(UUID routeId) {

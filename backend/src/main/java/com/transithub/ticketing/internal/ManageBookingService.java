@@ -178,20 +178,26 @@ class ManageBookingService {
         OnlineBookingService.Booking b = bookings.booking(bookingId);
         TripDirectory.Trip trip = trips.find(b.tripId()).orElseThrow();
         Instant changesUntil = changesUntil(trip);
-        boolean departed = !trip.scheduled() || !trip.departureAt().isAfter(clock.instant());
+        // Each ticket on its own trip: a ticket moved after a cancellation (R2-12) is on another bus.
+        Map<UUID, TripDirectory.Trip> tripsById = new java.util.HashMap<>(Map.of(trip.id(), trip));
         List<ManagedTicket> tickets = jdbc.sql("""
-                SELECT t.id, t.reference, t.seat_number, t.passenger_name, t.passenger_type, t.status, t.price_ngwee,
+                SELECT t.id, t.trip_id, t.reference, t.seat_number, t.passenger_name, t.passenger_type, t.status, t.price_ngwee,
                        (SELECT r.status FROM refund r WHERE r.ticket_id = t.id ORDER BY r.requested_at DESC LIMIT 1) AS refund_status
-                  FROM ticket t WHERE t.booking_id = :b ORDER BY t.seat_number
+                  FROM ticket t WHERE t.booking_id = :b ORDER BY t.sold_at, t.seat_number
                 """).param("b", bookingId)
                 .query((rs, n) -> {
                     boolean issued = "ISSUED".equals(rs.getString("status"));
                     UUID ticketId = rs.getObject("id", UUID.class);
+                    TripDirectory.Trip on = tripsById.computeIfAbsent(rs.getObject("trip_id", UUID.class),
+                            id -> trips.find(id).orElseThrow());
+                    // A trip the company cancelled can still be cancelled by the passenger, in full (R2-12).
+                    boolean cancellable = issued && ("CANCELLED".equals(on.status())
+                            || (on.scheduled() && on.departureAt().isAfter(clock.instant())));
+                    boolean renamable = issued && on.scheduled() && clock.instant().isBefore(changesUntil(on));
                     return new ManagedTicket(rs.getString("reference"), rs.getInt("seat_number"), rs.getString("passenger_name"),
                             rs.getString("passenger_type"), rs.getString("status"), Kwacha.of(rs.getLong("price_ngwee")),
-                            issued && !departed ? refunds.quoteForPassenger(ticketId) : null,
-                            issued && !departed, issued && clock.instant().isBefore(changesUntil),
-                            rs.getString("refund_status"));
+                            cancellable ? refunds.quoteForPassenger(ticketId) : null,
+                            cancellable, renamable, rs.getString("refund_status"));
                 })
                 .list();
         return new Managed(b.reference(), b.companyName(), b.routeName(), b.fromStop(), b.toStop(), b.departsAt(),
@@ -209,7 +215,7 @@ class ManageBookingService {
     Managed changeName(UUID bookingId, String ticketReference, String newName, @Nullable String idNumber) {
         TicketRow t = ticketOf(bookingId, ticketReference);
         TripDirectory.Trip trip = trips.find(t.tripId()).orElseThrow();
-        if (!"ISSUED".equals(t.status()) || !clock.instant().isBefore(changesUntil(trip))) {
+        if (!"ISSUED".equals(t.status()) || !trip.scheduled() || !clock.instant().isBefore(changesUntil(trip))) {
             throw new TicketingRuleException("Names can be changed only until online sales close for this bus.");
         }
         String name = newName == null ? "" : newName.strip().replaceAll("\\s+", " ");

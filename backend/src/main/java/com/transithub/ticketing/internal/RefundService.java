@@ -144,24 +144,39 @@ class RefundService {
     }
 
     /**
-     * R3-3: a payment confirmed after the hold lapsed, for a bus with no seats left. The
-     * whole amount is due back; TransitHub online asks, a supervisor approves, an agent pays
-     * it to the passenger's number, as for any refund.
+     * Online money that bought no tickets is due back in full, to the number that paid (R3-14):
+     * LATE_PAYMENT (R3-3, paid when no seats were left) or UNMATCHED_PAYMENT (a second payment
+     * for a booking already paid, or an amount that didn't match). TransitHub online asks, a
+     * supervisor approves, an agent pays it, as for any refund. One live refund per payment.
      */
-    Refund requestLatePaymentRefund(UUID companyId, UUID bookingId, long amountNgwee) {
+    Refund requestPaymentRefund(UUID companyId, UUID bookingId, UUID paymentId, long amountNgwee, String basis, String note) {
         UUID id = UuidV7.generate();
         jdbc.sql("""
-                INSERT INTO refund (id, company_id, booking_id, amount_ngwee, basis, requested_by, requested_at)
-                VALUES (:id, :c, :booking, :amount, 'LATE_PAYMENT', :by, :now)
-                """).param("id", id).param("c", companyId).param("booking", bookingId).param("amount", amountNgwee)
+                INSERT INTO refund (id, company_id, booking_id, payment_id, amount_ngwee, basis, requested_by, requested_at)
+                VALUES (:id, :c, :booking, :payment, :amount, :basis, :by, :now)
+                """).param("id", id).param("c", companyId).param("booking", bookingId).param("payment", paymentId)
+                .param("amount", amountNgwee).param("basis", basis)
                 .param("by", SalesService.ONLINE_SELLER).param("now", sales.now()).update();
         alerts.waitingFor(companyId, Permission.REFUND_APPROVE, "alert.refund-to-approve",
                 Map.of("reference", jdbc.sql("SELECT reference FROM booking WHERE id = :b").param("b", bookingId)
                         .query(String.class).single(), "amount", Kwacha.of(amountNgwee).toPlainString()));
-        audit.record("refund.requested", "Refund", id, companyId, "Paid after the seats were released; the bus is full",
-                Map.of("bookingId", bookingId.toString(), "amount", Kwacha.of(amountNgwee).toPlainString()));
+        audit.record("refund.requested", "Refund", id, companyId, note,
+                Map.of("bookingId", bookingId.toString(), "paymentId", paymentId.toString(),
+                        "amount", Kwacha.of(amountNgwee).toPlainString()));
         return refund(id);
     }
+
+    /**
+     * The online payment a refund goes back to (R3-14): the refund's own payment, or else the
+     * confirmed payment of the ticket's booking. Moved tickets keep their booking (R2-12).
+     */
+    private static final String PAYER_JOIN = """
+            LEFT JOIN LATERAL (SELECT p.network, p.payer_phone FROM payment p
+                                WHERE (r.payment_id IS NOT NULL AND p.id = r.payment_id)
+                                   OR (r.payment_id IS NULL AND p.booking_id = coalesce(t.booking_id, r.booking_id)
+                                       AND p.status = 'CONFIRMED')
+                                LIMIT 1) pay ON true
+            """;
 
     /** A Ticket Supervisor approves or refuses; never their own request. */
     Refund decide(UUID refundId, long version, boolean approve, @Nullable String note) {
@@ -204,10 +219,10 @@ class RefundService {
         record Payer(String network, String phone) {
         }
         Optional<Payer> payer = jdbc.sql("""
-                SELECT p.network, p.payer_phone FROM refund r
+                SELECT pay.network, pay.payer_phone FROM refund r
                   LEFT JOIN ticket t ON t.id = r.ticket_id
-                  JOIN payment p ON p.booking_id = coalesce(t.booking_id, r.booking_id) AND p.status = 'CONFIRMED'
-                 WHERE r.id = :id
+                """ + PAYER_JOIN + """
+                 WHERE r.id = :id AND pay.network IS NOT NULL
                 """).param("id", refundId)
                 .query((rs, n) -> new Payer(rs.getString("network"), rs.getString("payer_phone"))).optional();
         if (payer.isPresent() && !payer.get().network().equals(method.name())) {
@@ -263,15 +278,18 @@ class RefundService {
     SalesService.Ticket move(UUID ticketId, long version, UUID toTripId, int seatNumber) {
         UUID companyId = authorization.requireInCompany(Permission.TICKET_SELL);
         SalesService.Ticket old = sales.ticket(ticketId).orElseThrow(() -> new TicketingRuleException("Unknown ticket."));
-        record Row(UUID tripId, int from, int to, String type, long price, @Nullable String idNumber) {
+        record Row(UUID tripId, int from, int to, String type, long price, @Nullable String idNumber,
+                   @Nullable UUID bookingId, long commission) {
         }
         Row row = jdbc.sql("""
-                SELECT trip_id, from_position, to_position, passenger_type, price_ngwee, passenger_id_number
+                SELECT trip_id, from_position, to_position, passenger_type, price_ngwee, passenger_id_number,
+                       booking_id, commission_ngwee
                   FROM ticket WHERE id = :id
                 """).param("id", ticketId)
                 .query((rs, n) -> new Row(rs.getObject("trip_id", UUID.class), rs.getInt("from_position"),
                         rs.getInt("to_position"), rs.getString("passenger_type"), rs.getLong("price_ngwee"),
-                        rs.getString("passenger_id_number")))
+                        rs.getString("passenger_id_number"), rs.getObject("booking_id", UUID.class),
+                        rs.getLong("commission_ngwee")))
                 .single();
         TripDirectory.Trip from = trips.find(row.tripId()).orElseThrow();
         TripDirectory.Trip to = trips.find(toTripId).orElseThrow(() -> new TicketingRuleException("Unknown trip."));
@@ -293,7 +311,11 @@ class RefundService {
         SalesService.Ticket moved = sales.issue(companyId, new SalesService.Sale(toTripId, row.from(), row.to(), seatNumber,
                         old.passengerName(), old.passengerPhone(), row.idNumber(), row.type(),
                         SalesService.PaymentMethod.CASH, null),
-                null, new SalesService.IssueOverride(null, ticketId, row.price()));
+                null, new SalesService.IssueOverride(null, ticketId, row.price(),
+                        // An online ticket stays online: same booking (refunds go only to the number
+                        // that paid, R3-14) and the commission of the original sale (counted once).
+                        row.bookingId() == null ? null
+                                : new SalesService.OnlineIssue(row.bookingId(), row.price(), row.commission())));
         audit.record("ticket.moved", "Ticket", ticketId, companyId, null, Map.of("newTicket", moved.reference()));
         return moved;
     }
@@ -329,7 +351,7 @@ class RefundService {
                   FROM refund r
                   LEFT JOIN ticket t ON t.id = r.ticket_id
                   LEFT JOIN booking b ON b.id = r.booking_id
-                  LEFT JOIN payment pay ON pay.booking_id = coalesce(t.booking_id, r.booking_id) AND pay.status = 'CONFIRMED'
+                """ + PAYER_JOIN + """
                   LEFT JOIN user_account rq ON rq.id = r.requested_by
                   LEFT JOIN user_account dc ON dc.id = r.decided_by
                  WHERE %s

@@ -45,4 +45,13 @@ public interface MobileMoneyCollections {
 
     /** How the collection stands now. PENDING is never treated as paid (BP-03 D). */
     Status status(String providerReference);
+
+    /**
+     * Finds a request by our own reference, when we don't know whether it reached the provider
+     * (the call failed or timed out, or its answer was never saved). Empty means the provider
+     * has no such request. Adapters whose provider can't search by our reference return empty.
+     */
+    default java.util.Optional<String> findRequest(String ourReference) {
+        return java.util.Optional.empty();
+    }
 }

@@ -76,7 +76,7 @@ class CommissionStatementService {
         Timestamp end = start(month.plusMonths(1));
         List<UUID> companies = jdbc.sql("""
                 SELECT DISTINCT company_id FROM ticket
-                 WHERE channel = 'ONLINE' AND sold_at >= :start AND sold_at < :end
+                 WHERE channel = 'ONLINE' AND moved_from_ticket_id IS NULL AND sold_at >= :start AND sold_at < :end
                 UNION
                 SELECT DISTINCT r.company_id FROM refund r JOIN ticket t ON t.id = r.ticket_id
                  WHERE t.channel = 'ONLINE' AND r.status = 'PAID' AND r.paid_at >= :start AND r.paid_at < :end
@@ -104,7 +104,8 @@ class CommissionStatementService {
         List<Line> lines = jdbc.sql("""
                 SELECT t.reference, t.sold_at AS at, 'SALE' AS kind, t.price_ngwee AS fare, t.commission_ngwee AS commission
                   FROM ticket t
-                 WHERE t.company_id = :c AND t.channel = 'ONLINE' AND t.sold_at >= :start AND t.sold_at < :end
+                 WHERE t.company_id = :c AND t.channel = 'ONLINE' AND t.moved_from_ticket_id IS NULL
+                   AND t.sold_at >= :start AND t.sold_at < :end
                 UNION ALL
                 SELECT t.reference, r.paid_at AS at, 'REVERSAL' AS kind, -r.amount_ngwee AS fare,
                        -round(t.commission_ngwee * r.amount_ngwee / nullif(t.price_ngwee, 0)::numeric)::bigint AS commission

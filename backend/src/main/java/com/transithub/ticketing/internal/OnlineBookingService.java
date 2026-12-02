@@ -256,6 +256,14 @@ class OnlineBookingService {
     }
 
     /** The trip is the company's, the company is listed, the trip is scheduled and online sales haven't closed. */
+    /**
+     * Before a payment prompt is sent: the company still sells online, and the bus is still
+     * scheduled with online sales open. Locks the trip (FOR SHARE) until the payment is recorded.
+     */
+    void requireStillOnSale(UUID companyId, UUID tripId) {
+        requireOnSale(companyId, tripId, true);
+    }
+
     private Open requireOnSale(UUID companyId, UUID tripId, boolean lock) {
         OnlineSalesDirectory.Listing listing = online.listing(companyId)
                 .orElseThrow(() -> new TicketingRuleException("This bus company isn't selling online at the moment."));
