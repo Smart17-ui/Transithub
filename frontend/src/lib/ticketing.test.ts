@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { freeSeats, kwacha, kwachaShort, seatRows, stopPairs, timeOf, zambiaToday, formatPhone } from './ticketing'
 
 describe('seatRows', () => {
-  it('numbers a 2+2 coach row by row with the aisle in the middle', () => {
+  it('numbers a 2+2 bus row by row with the aisle in the middle', () => {
     const rows = seatRows(15, 'AB-CD')
     expect(rows).toHaveLength(15)
     expect(rows[0]).toEqual([1, 2, null, 3, 4])

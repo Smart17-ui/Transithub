@@ -380,7 +380,7 @@ function PayForm({ b, token, onPaying }: { b: OnlineBooking; token: string; onPa
         Pay {kwacha(b.total)}
       </Button>
       <Group gap={6} justify="center" wrap="nowrap"><IconLock size={14} />
-        <Text size="xs" c="dimmed">Paid straight to the bus company's verified account. TransitHub never asks for your PIN.</Text></Group>
+        <Text size="xs" c="dimmed">Secure mobile money payment. TransitHub will never ask for your PIN.</Text></Group>
     </Stack>
   )
 }

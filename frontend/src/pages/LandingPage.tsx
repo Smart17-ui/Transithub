@@ -1,66 +1,78 @@
-import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
-import { Button, Group, Paper, Text, Title } from '@mantine/core'
+import type { ReactNode } from 'react'
+import { Button, Text, Title } from '@mantine/core'
+import {
+  IconArrowRight, IconCertificate as TablerCertificate, IconCircleCheckFilled, IconId as TablerId, IconLicense as TablerLicense,
+  IconPhone, IconReceiptTax as TablerReceiptTax,
+} from '@tabler/icons-react'
 import { Link, useNavigate } from 'react-router'
 import coachCity from '../assets/photos/coach-city.jpg'
 import coachHighway from '../assets/photos/coach-highway.jpg'
 import driver from '../assets/photos/driver.jpg'
 import { company } from '../brand/company'
-import { RouteArt } from '../components/RouteArt'
 import { zambiaToday } from '../lib/ticketing'
 import { SearchForm } from './FindBusPage'
 import { SiteFooter } from '../components/SiteFooter'
 
 /**
  * The public home page, written for customers, not for the team that builds
- * TransitHub: passengers first, then bus and coach companies. It speaks in
+ * TransitHub: passengers first, then bus companies. It speaks in
  * benefits, never in system mechanics, and says plainly what is available
- * today (company registration) and what is launching soon (booking).
+ * today and what is still to come.
  */
 export function LandingPage() {
   return (
-    <div className="landing">
+    <div className="landing lp">
       <Hero />
       <ForPassengers />
       <ForCompanies />
       <Joining />
       <Trust />
-      <ClosingBand />
+      <ClosingCta />
       <SiteFooter />
     </div>
   )
 }
 
+/* ------------------------------------------------------------------ */
+/* Hero                                                                 */
+/* ------------------------------------------------------------------ */
+
 function Hero() {
   const navigate = useNavigate()
   return (
-    <section className="hero" aria-labelledby="hero-title">
-      <div className="hero-copy">
-        <span className="hero-kicker"><span className="hero-dot hero-dot-live" aria-hidden />Book online · Pay with mobile money</span>
-        <Title order={1} id="hero-title" className="hero-title">Bus travel in Zambia,<br /><span>made simple.</span></Title>
-        <Text className="hero-lead">
-          Find your bus, book your seat and pay with mobile money, all with bus companies that TransitHub has checked.
-        </Text>
-        <Text className="hero-sublead">
-          Run a bus company? <a href="#companies" className="hero-link">See how TransitHub helps you sell more seats →</a>
-        </Text>
+    <section className="lp-hero" aria-labelledby="hero-title">
+      <div className="lp-hero-bg" aria-hidden />
+      <div className="lp-hero-grid">
+        <div className="lp-hero-copy">
+          <span className="lp-pill"><span className="lp-pill-dot" aria-hidden />Book online · Pay with mobile money</span>
+          <Title order={1} id="hero-title" className="lp-hero-title">
+            Bus travel in Zambia, <span className="lp-gradient-text">made simple.</span>
+          </Title>
+          <Text className="lp-hero-lead">
+            Find your bus, book your seat and pay with mobile money, all with bus companies approved by TransitHub.
+          </Text>
+          <p className="lp-hero-aside">
+            Run a bus company?{' '}
+            <a href="#companies" className="lp-hero-link">
+              See how TransitHub helps you sell more seats<IconArrowRight size={16} aria-hidden />
+            </a>
+          </p>
+        </div>
+
+        <div className="lp-hero-visual">
+          <img src={coachCity} alt="A modern intercity bus ready for boarding" className="lp-hero-photo" width={640} height={427} />
+          <TicketPreview />
+        </div>
       </div>
 
-      <div className="hero-visual">
-        <img src={coachCity} alt="A modern intercity coach ready for boarding" className="hero-photo" width={640} height={427} />
-        <TicketPreview />
-      </div>
-
-      <div className="hero-search">
+      <div className="lp-hero-search">
         <SearchForm inline initial={{ from: '', to: '', date: zambiaToday() }}
           onSearch={(q) => navigate(`/find-a-bus?${new URLSearchParams(q)}`)} />
       </div>
 
-      <ul className="hero-strip" aria-label="Why travel with TransitHub">
+      <ul className="lp-hero-points" aria-label="Why travel with TransitHub">
         {heroPoints.map((p) => (
-          <li key={p.title}>
-            <span className="hero-strip-icon" aria-hidden>{p.icon}</span>
-            <span><span className="hero-strip-title">{p.title}</span><span className="hero-strip-text">{p.text}</span></span>
-          </li>
+          <li key={p}><IconCircleCheckFilled size={16} aria-hidden />{p}</li>
         ))}
       </ul>
     </section>
@@ -68,68 +80,20 @@ function Hero() {
 }
 
 const heroPoints = [
-  { icon: <IconShield />, title: 'Checked companies', text: 'Every bus company is checked by our team' },
-  { icon: <IconWallet />, title: 'Mobile money', text: 'Pay with MTN MoMo, Airtel Money or Zamtel Money' },
-  { icon: <IconTicket />, title: 'Instant tickets', text: 'On your phone, by SMS or email, or printed' },
+  'Only approved bus companies',
+  'Pay with MTN MoMo, Airtel Money or Zamtel Money',
+  'Your ticket instantly, by SMS or email',
 ]
 
 /**
- * An example of the ticket a passenger receives. Illustrative only.
- * Visitors can drag it around the hero (or nudge it with the arrow keys);
- * it stays inside the hero section, and double-click or Escape puts it back.
+ * An example of the ticket a passenger receives, so visitors can see what they get.
+ * Illustrative only, and labelled as an example. It floats gently over the photo.
  */
 function TicketPreview() {
-  const [offset, setOffset] = useState({ x: 0, y: 0 })
-  const [dragging, setDragging] = useState(false)
-  const drag = useRef<{ pointerX: number; pointerY: number; startX: number; startY: number; min: { x: number; y: number }; max: { x: number; y: number } } | null>(null)
-
-  /** How far the ticket may move from its current offset without leaving the hero section. */
-  function limits(el: HTMLElement) {
-    const box = el.getBoundingClientRect()
-    const bounds = (el.closest('.hero') ?? document.body).getBoundingClientRect()
-    return {
-      min: { x: offset.x + bounds.left - box.left, y: offset.y + bounds.top - box.top },
-      max: { x: offset.x + bounds.right - box.right, y: offset.y + bounds.bottom - box.bottom },
-    }
-  }
-  const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi)
-
-  function onPointerDown(e: PointerEvent<HTMLElement>) {
-    if (e.button !== 0) return
-    e.currentTarget.setPointerCapture(e.pointerId)
-    drag.current = { pointerX: e.clientX, pointerY: e.clientY, startX: offset.x, startY: offset.y, ...limits(e.currentTarget) }
-    setDragging(true)
-  }
-  function onPointerMove(e: PointerEvent<HTMLElement>) {
-    const d = drag.current
-    if (!d) return
-    setOffset({
-      x: clamp(d.startX + e.clientX - d.pointerX, d.min.x, d.max.x),
-      y: clamp(d.startY + e.clientY - d.pointerY, d.min.y, d.max.y),
-    })
-  }
-  function endDrag() {
-    drag.current = null
-    setDragging(false)
-  }
-  function onKeyDown(e: KeyboardEvent<HTMLElement>) {
-    const step = e.shiftKey ? 40 : 10
-    const moves: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }
-    if (e.key === 'Escape') { setOffset({ x: 0, y: 0 }); return }
-    const move = moves[e.key]
-    if (!move) return
-    e.preventDefault()
-    const { min, max } = limits(e.currentTarget)
-    setOffset({ x: clamp(offset.x + move[0], min.x, max.x), y: clamp(offset.y + move[1], min.y, max.y) })
-  }
-
   return (
-    <figure className={`hero-ticket ${dragging ? 'is-dragging' : ''}`} aria-label="Example of a TransitHub ticket. Drag or use the arrow keys to move it."
-      tabIndex={0} title="Drag me around" style={{ translate: `${offset.x}px ${offset.y}px` }}
-      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={endDrag} onPointerCancel={endDrag}
-      onDoubleClick={() => setOffset({ x: 0, y: 0 })} onKeyDown={onKeyDown}>
+    <figure className="hero-ticket lp-ticket" aria-label="Example of a TransitHub ticket">
       <div className="hero-ticket-head">
-        <span className="hero-ticket-kicker">Your ticket</span>
+        <span className="hero-ticket-kicker">Example ticket</span>
         <span className="hero-ticket-status">✓ Paid</span>
       </div>
       <div className="hero-ticket-route">
@@ -159,44 +123,39 @@ const journey = [
 
 function ForPassengers() {
   return (
-    <section className="landing-section" id="passengers" aria-labelledby="passengers-title">
-      <div className="section-heading section-heading-split">
-        <div>
-          <Text size="xs" fw={700} tt="uppercase" lts={1} c="var(--th-accent-text)">For passengers</Text>
-          <Title order={2} id="passengers-title" className="section-title">Your journey, made easy</Title>
-        </div>
-        <Text c="dimmed" className="section-lead">
-          Booking a bus seat should be as easy as sending money. Here is how it works.
-        </Text>
-      </div>
+    <section className="lp-section" id="passengers" aria-labelledby="passengers-title">
+      <SectionHeading eyebrow="For passengers" id="passengers-title" title="Your journey, made easy"
+        lead="Booking a bus seat should be as easy as sending money. Here is how it works." />
 
-      <ol className="journey-grid">
+      <ol className="lp-journey">
         {journey.map((step, i) => (
-          <li key={step.title} className="journey-card">
-            <div className="journey-card-head">
-              <span className="module-icon journey-icon" aria-hidden>{step.icon}</span>
-              <span className="journey-step">Step {i + 1}</span>
+          <li key={step.title} className="lp-journey-step">
+            <div className="lp-journey-top">
+              <span className="lp-icon lp-icon-lg" aria-hidden>{step.icon}</span>
+              <span className="lp-journey-num">{String(i + 1).padStart(2, '0')}</span>
             </div>
-            <Text fw={700} size="lg" mt="lg" className="journey-title">{step.title}</Text>
-            <Text size="sm" c="dimmed" mt={6} lh={1.65}>{step.text}</Text>
+            <Text className="lp-card-title">{step.title}</Text>
+            <Text className="lp-card-text">{step.text}</Text>
           </li>
         ))}
       </ol>
 
-      <div className="passenger-banner">
-        <img src={driver} alt="A smiling coach driver at the wheel" className="passenger-banner-photo" width={480} height={320} loading="lazy" />
-        <div className="passenger-banner-body">
-          <span className="soon-pill"><span className="hero-dot hero-dot-live" aria-hidden />More companies joining</span>
-          <Title order={3} className="passenger-banner-title">Every company you can book has been checked</Title>
-          <Text c="dimmed" mt={8} lh={1.65} maw={560}>
-            Our team checks each bus company's registration and road service licence before it can sell on TransitHub.
-            Don't see your route yet? More of Zambia's bus companies are coming on board.
+      <div className="lp-feature">
+        <img src={driver} alt="A smiling bus driver at the wheel" className="lp-feature-photo" width={480} height={320} loading="lazy" />
+        <div className="lp-feature-body">
+          <span className="lp-verified lp-feature-badge"><IconCircleCheckFilled size={16} aria-hidden />Approved companies only</span>
+          <Title order={3} className="lp-feature-title">Travel with bus companies you can trust</Title>
+          <Text className="lp-card-text lp-feature-text">
+            Every bus company on TransitHub is approved by our team before it can sell tickets, so you always know who
+            you’re travelling with. Don’t see your route yet? More bus companies are joining soon.
           </Text>
-          <div className="passenger-banner-actions">
-            <Button radius="xl" color="teal" component={Link} to="/register">
-              Bring your bus company on board <span className="button-arrow">→</span>
+          <div className="lp-actions lp-feature-actions">
+            <Button size="lg" color="teal" component={Link} to="/find-a-bus" rightSection={<IconArrowRight size={18} />}>
+              Find a bus
             </Button>
-            <Button radius="xl" variant="default" component={Link} to="/contact">Ask us a question</Button>
+            <Text className="lp-feature-aside">
+              Run a bus company? <Link to="/register" className="lp-hero-link">Join TransitHub<IconArrowRight size={15} aria-hidden /></Link>
+            </Text>
           </div>
         </div>
       </div>
@@ -205,35 +164,42 @@ function ForPassengers() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Bus and coach companies                                              */
+/* Bus companies: photo on one side, benefits on the other            */
 /* ------------------------------------------------------------------ */
 
-const companyBenefits = [
-  'Sell more seats: reach passengers online, at your counters and through agents',
-  'No double bookings: every seat is sold only once, whichever way it is sold',
-  'Get paid directly: ticket money goes straight to your company’s own account',
-  'Run your business in one place: buses, staff, trips, parcels and money',
-  'Stand out as trusted: passengers know your company has been checked',
+const companyBenefits: { icon: ReactNode; title: string; text: string }[] = [
+  { icon: <IconRoute />, title: 'Sell more seats', text: 'Reach passengers online and at your booking offices.' },
+  { icon: <IconTicket />, title: 'No double bookings', text: 'Every seat is sold only once, wherever it is sold.' },
+  { icon: <IconWallet />, title: 'Accept mobile money', text: 'Passengers pay with MTN MoMo, Airtel Money or Zamtel Money.' },
+  { icon: <IconBuilding />, title: 'Run your business in one place', text: 'Your buses, staff, trips and daily sales in one simple dashboard.' },
+  { icon: <IconShield />, title: 'Win passengers’ trust', text: 'Only approved bus companies can sell on TransitHub.' },
 ]
 
 function ForCompanies() {
   return (
-    <section className="landing-section" id="companies" aria-labelledby="companies-title">
-      <div className="company-layout">
-        <img src={coachHighway} alt="A coach travelling on an open road" className="company-photo" width={612} height={459} loading="lazy" />
-        <div>
-          <Text size="xs" fw={700} tt="uppercase" lts={1} c="var(--th-accent-text)">For bus and coach companies</Text>
-          <Title order={2} id="companies-title" className="section-title">Grow your business with TransitHub</Title>
-          <Text c="dimmed" mt={8}>
-            Whether you run one bus or a national fleet, TransitHub gives you the tools to fill more seats and spend
-            less time on paperwork.
+    <section className="lp-section" id="companies" aria-labelledby="companies-title">
+      <div className="lp-split">
+        <div className="lp-split-media">
+          <img src={coachHighway} alt="A bus on an open road" width={612} height={459} loading="lazy" />
+        </div>
+        <div className="lp-split-body">
+          <span className="lp-eyebrow">For bus companies</span>
+          <Title order={2} id="companies-title" className="lp-heading-title">Grow your business with TransitHub</Title>
+          <Text className="lp-heading-lead">
+            Whether you run one bus or a national fleet, TransitHub helps you fill more seats and spend less time on paperwork.
           </Text>
-          <ul className="tick-list">{companyBenefits.map((b) => <li key={b}>{b}</li>)}</ul>
-          <Group mt="xl" gap="md">
-            <Button radius="xl" color="teal" component={Link} to="/register">Register your company</Button>
-            <Button radius="xl" variant="default" component={Link} to="/services/companies">See all services</Button>
-          </Group>
-          <Text size="xs" c="dimmed" mt="md">Registration is open now. Ticket sales and business tools launch in stages.</Text>
+          <ul className="lp-benefits">
+            {companyBenefits.map((b) => (
+              <li key={b.title}>
+                <span className="lp-icon" aria-hidden>{b.icon}</span>
+                <span><b>{b.title}</b><span>{b.text}</span></span>
+              </li>
+            ))}
+          </ul>
+          <div className="lp-actions">
+            <Button size="md" color="teal" component={Link} to="/register" rightSection={<IconArrowRight size={18} />}>Register your company</Button>
+            <Button size="md" variant="default" component={Link} to="/services/companies">See all services</Button>
+          </div>
         </div>
       </div>
     </section>
@@ -241,131 +207,93 @@ function ForCompanies() {
 }
 
 /* ------------------------------------------------------------------ */
-/* How to join: pick a step to see what happens in it.                 */
+/* How to join: every step visible at once, then what to have ready    */
 /* ------------------------------------------------------------------ */
 
-type JoinStep = {
-  icon: ReactNode
-  title: string
-  summary: string
-  who: string
-  time: string
-  detailTitle: string
-  detail: string[]
-  note: string
-}
+const joinSteps: { title: string; text: string; when: string }[] = [
+  { title: 'Apply online',
+    text: 'Create your account, tell us about your company and upload your documents.', when: 'Usually in one sitting' },
+  { title: 'We review your application',
+    text: 'Our team looks over your details. If anything is missing, we tell you exactly what we need.', when: 'We keep you updated by email' },
+  { title: 'Get our decision',
+    text: 'We let you know the outcome. If we can’t approve you yet, we explain why, and you can appeal within 30 days.', when: 'Sent to you by email' },
+  { title: 'Start selling',
+    text: 'You receive your TransitHub company code. Add your buses, routes and staff, and start selling tickets.', when: 'Straight after approval' },
+]
 
-const joinSteps: JoinStep[] = [
-  {
-    icon: <IconDocument />, title: 'Apply', summary: 'Tell us about your company and share a few documents.',
-    who: 'You, with help from our team if you would like it', time: 'Usually one sitting',
-    detailTitle: 'What you will need',
-    detail: ['Your Certificate of Incorporation from PACRA', 'Your Road Service Licence from RTSA', 'An NRC or passport for each director who will sign', 'Your ZRA tax clearance, if you have one'],
-    note: 'A clear photo or scan of each document is fine.',
-  },
-  {
-    icon: <IconShield />, title: 'We check your company', summary: 'Our team confirms your company is registered and licensed.',
-    who: 'The TransitHub verification team', time: 'After you apply',
-    detailTitle: 'What we check',
-    detail: ['Your company is registered and active with PACRA', 'Your Road Service Licence is valid', 'Your documents are genuine and up to date'],
-    note: 'If anything is missing, we will tell you exactly what we need.',
-  },
-  {
-    icon: <IconMessage />, title: 'Get your answer', summary: 'We let you know the outcome, with clear reasons.',
-    who: 'The TransitHub verification team', time: 'As soon as our checks are complete',
-    detailTitle: 'What to expect',
-    detail: ['A clear decision on your application', 'The reasons, if we cannot approve it yet', 'The right to appeal within 30 days'],
-    note: 'Applications with complete, valid documents move through fastest.',
-  },
-  {
-    icon: <IconKey />, title: 'Start using TransitHub', summary: 'Receive your company code and set up your account.',
-    who: 'Your company’s main contact', time: 'Straight after approval',
-    detailTitle: 'What you receive',
-    detail: ['Your own TransitHub company code', 'An invitation to set up your company account', 'Access to new tools as they launch, including ticket sales'],
-    note: 'Welcome aboard.',
-  },
+const joinDocuments: { icon: ReactNode; title: string; from: string }[] = [
+  { icon: <TablerCertificate size={24} stroke={1.6} />, title: 'Certificate of Incorporation', from: 'From PACRA' },
+  { icon: <TablerLicense size={24} stroke={1.6} />, title: 'Road Service Licence', from: 'From RTSA' },
+  { icon: <TablerId size={24} stroke={1.6} />, title: 'NRC or passport', from: 'For each director who will sign' },
+  { icon: <TablerReceiptTax size={24} stroke={1.6} />, title: 'ZRA tax clearance', from: 'If you have one' },
 ]
 
 function Joining() {
-  const [active, setActive] = useState(0)
-  const step = joinSteps[active]!
   return (
-    <section className="landing-section" aria-labelledby="join-title" id="join">
-      <SectionHeading eyebrow="Joining is simple" id="join-title" title="Register your bus company in four steps"
-        lead="Select a step to see what it involves." />
-      <div className="join-layout">
-        <ol className="step-track" role="tablist" aria-label="Steps to join" aria-orientation="vertical">
-          {joinSteps.map((s, i) => (
-            <li key={s.title} className="step-track-item">
-              <button type="button" role="tab" id={`join-tab-${i}`} aria-controls="join-panel"
-                aria-selected={i === active} tabIndex={i === active ? 0 : -1}
-                className={`step-tab ${i === active ? 'is-active' : ''} ${i < active ? 'is-past' : ''}`}
-                onMouseEnter={() => setActive(i)} onFocus={() => setActive(i)} onClick={() => setActive(i)}
-                onKeyDown={(e) => {
-                  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-                    e.preventDefault()
-                    const next = (i + (e.key === 'ArrowDown' ? 1 : joinSteps.length - 1)) % joinSteps.length
-                    document.getElementById(`join-tab-${next}`)?.focus()
-                  }
-                }}>
-                <span className="step-number" aria-hidden>{i < active ? '✓' : i + 1}</span>
-                <span className="step-text">
-                  <span className="step-title">{s.title}</span>
-                  <span className="step-summary">{s.summary}</span>
-                </span>
-              </button>
+    <section className="lp-section" aria-labelledby="join-title" id="join">
+      <SectionHeading center eyebrow="How to join" id="join-title" title="Join TransitHub in four simple steps"
+        lead="From your application to your first ticket sale. Here is what happens, and what you need to have ready." />
+
+      <ol className="lp-steps">
+        {joinSteps.map((s, i) => (
+          <li key={s.title} className="lp-step">
+            <div className="lp-step-top">
+              <span className="lp-step-num" aria-hidden>{i + 1}</span>
+              <span className="lp-step-line" aria-hidden />
+            </div>
+            <Text className="lp-card-title"><span className="visually-hidden">Step {i + 1}: </span>{s.title}</Text>
+            <Text className="lp-card-text">{s.text}</Text>
+            <span className="lp-step-when">{s.when}</span>
+          </li>
+        ))}
+      </ol>
+
+      <div className="lp-ready">
+        <div className="lp-ready-head">
+          <Title order={3} className="lp-ready-title">What you’ll need to apply</Title>
+          <Text className="lp-card-text">A clear photo or scan of each document is fine.</Text>
+        </div>
+        <ul className="lp-ready-list">
+          {joinDocuments.map((d) => (
+            <li key={d.title}>
+              <span className="lp-ready-icon" aria-hidden>{d.icon}</span>
+              <b>{d.title}</b>
+              <span>{d.from}</span>
             </li>
           ))}
-        </ol>
-
-        <Paper className="step-panel" radius="xl" p="xl" role="tabpanel" id="join-panel" aria-labelledby={`join-tab-${active}`} key={active}>
-          <div className="step-panel-head">
-            <span className="trust-icon" aria-hidden>{step.icon}</span>
-            <div>
-              <Text size="xs" fw={700} tt="uppercase" lts={0.8} c="var(--th-accent-text)">Step {active + 1} of {joinSteps.length}</Text>
-              <Text fw={700} size="xl" mt={2}>{step.title}</Text>
-            </div>
-          </div>
-          <div className="step-facts">
-            <div><Text size="xs" c="dimmed">Who</Text><Text size="sm" fw={600}>{step.who}</Text></div>
-            <div><Text size="xs" c="dimmed">When</Text><Text size="sm" fw={600}>{step.time}</Text></div>
-          </div>
-          <Text fw={700} mt="lg">{step.detailTitle}</Text>
-          <ul className="tick-list">{step.detail.map((d) => <li key={d}>{d}</li>)}</ul>
-          <Text size="sm" c="dimmed" mt="md">{step.note}</Text>
-          <div className="step-panel-cta">
-            <Button radius="xl" color="teal" component={Link} to="/register">Start your registration <span className="button-arrow">→</span></Button>
-            <Button radius="xl" variant="subtle" color="teal" component={Link} to="/contact">Ask us a question</Button>
-          </div>
-        </Paper>
+        </ul>
+        <div className="lp-actions lp-actions-center lp-ready-actions">
+          <Button size="lg" color="teal" component={Link} to="/register" rightSection={<IconArrowRight size={18} />}>Start your registration</Button>
+          <Button size="lg" variant="default" component={Link} to="/contact">Talk to our team</Button>
+        </div>
       </div>
     </section>
   )
 }
 
-/** Three promises, each with its own symbol, so the section reads at a glance. */
+/* ------------------------------------------------------------------ */
+/* Trust and the closing call to action                                 */
+/* ------------------------------------------------------------------ */
+
 function Trust() {
   const promises = [
-    { icon: <IconShield />, title: 'Checked companies',
-      text: 'We check every bus company before it can sell a single ticket, so you always know who you are travelling with.' },
-    { icon: <IconLock />, title: 'Your information is safe',
-      text: 'Your personal details are protected in line with Zambia’s Data Protection Act, and used only to serve you.' },
-    { icon: <IconScale />, title: 'Fair and open',
-      text: 'Every decision we make comes with clear reasons, and bus companies always have the right to appeal.' },
+    { icon: <IconShield />, title: 'Approved companies only',
+      text: 'Every bus company is approved by our team before it can sell tickets, so you always know who you’re travelling with.' },
+    { icon: <IconLock />, title: 'Your details stay private',
+      text: 'We keep your personal details safe and use them only to serve you, in line with Zambia’s Data Protection Act.' },
+    { icon: <IconMessage />, title: 'Help when you need it',
+      text: 'Our team is here to help by phone or message, before and after you travel.' },
   ]
   return (
-    <section className="landing-section" aria-labelledby="trust-title">
-      <div className="section-heading section-heading-center">
-        <Text size="xs" fw={700} tt="uppercase" lts={1} c="var(--th-accent-text)">Our promise</Text>
-        <Title order={2} id="trust-title" className="section-title">Built on trust</Title>
-        <Text c="dimmed" mt={8}>Whether you are travelling or running a bus company, this is what you can count on.</Text>
-      </div>
-      <div className="trust-grid">
+    <section className="lp-section" aria-labelledby="trust-title">
+      <SectionHeading center eyebrow="Our promise" id="trust-title" title="Built on trust"
+        lead="Whether you are travelling or running a bus company, this is what you can count on." />
+      <div className="lp-trust">
         {promises.map((p) => (
-          <article key={p.title} className="trust-card">
-            <span className="trust-icon" aria-hidden>{p.icon}</span>
-            <Text fw={700} size="lg" mt="lg">{p.title}</Text>
-            <Text size="sm" c="dimmed" mt={8} lh={1.65}>{p.text}</Text>
+          <article key={p.title} className="lp-trust-item">
+            <span className="lp-icon lp-icon-lg" aria-hidden>{p.icon}</span>
+            <Text className="lp-card-title">{p.title}</Text>
+            <Text className="lp-card-text">{p.text}</Text>
           </article>
         ))}
       </div>
@@ -374,45 +302,22 @@ function Trust() {
 }
 
 /** The final call to action for bus companies, with reassurance and a direct line. */
-function ClosingBand() {
-  const points = [
-    { icon: <IconTicket />, title: 'Online and at the counter', text: 'One seat map, so a seat is never sold twice.' },
-    { icon: <IconWallet />, title: 'Paid to your own account', text: 'Mobile money goes straight to your company.' },
-    { icon: <IconShield />, title: 'Help when you need it', text: 'Our team guides you through setting up.' },
-  ]
+function ClosingCta() {
   return (
-    <section className="cta-band" aria-labelledby="closing-title">
-      <RouteArt />
-      <div className="cta-content">
-        <Text size="xs" fw={700} tt="uppercase" lts={1} className="cta-eyebrow">For bus and coach companies</Text>
-        <Title order={2} id="closing-title" className="cta-title">Fill more seats with TransitHub</Title>
-        <Text className="cta-lead">
-          Sell tickets at your counters and online from one system. Passengers find your buses, choose their seats and
-          pay with mobile money, and you see every sale as it happens.
+    <section className="lp-cta" aria-labelledby="closing-title">
+      <div className="lp-cta-inner">
+        <span className="lp-eyebrow">For bus companies</span>
+        <Title order={2} id="closing-title" className="lp-cta-title">Fill more seats with <span className="lp-gradient-text">TransitHub</span></Title>
+        <Text className="lp-cta-lead">
+          Sell tickets at your booking offices and online, and see every sale as it happens. Getting started is simple.
         </Text>
-        <ul className="cta-points">
-          {points.map((p) => (
-            <li key={p.title}>
-              <span className="cta-point-icon" aria-hidden>{p.icon}</span>
-              <span><b>{p.title}</b><span className="cta-point-text">{p.text}</span></span>
-            </li>
-          ))}
-        </ul>
-      </div>
-      <div className="cta-actions">
-        <div>
-          <Text fw={700} size="lg" c="white">Register your company</Text>
-          <Text size="sm" className="cta-actions-note">Apply online. We check your documents and let you know the outcome.</Text>
+        <div className="lp-actions lp-actions-center">
+          <Button size="lg" color="teal" component={Link} to="/register" rightSection={<IconArrowRight size={18} />}>Register your company</Button>
+          <Button size="lg" variant="default" component={Link} to="/contact">Talk to our team first</Button>
         </div>
-        <Button size="lg" radius="xl" color="teal" component={Link} to="/register" fullWidth>
-          Start registration <span className="button-arrow">→</span>
-        </Button>
-        <Button size="md" radius="xl" variant="subtle" className="cta-talk" component={Link} to="/contact" fullWidth>
-          Talk to our team first
-        </Button>
         {company.phone && (
-          <Text size="sm" className="cta-phone">
-            Or call <a href={`tel:${company.phone.replace(/\s/g, '')}`}>{company.phone}</a>
+          <Text className="lp-cta-phone">
+            <IconPhone size={15} aria-hidden /> Or call <a href={`tel:${company.phone.replace(/\s/g, '')}`}>{company.phone}</a>
           </Text>
         )}
       </div>
@@ -422,12 +327,15 @@ function ClosingBand() {
 
 /* ------------------------------------------------------------------ */
 
-function SectionHeading({ eyebrow, title, lead, id }: { eyebrow: string; title: string; lead: string; id: string }) {
+function SectionHeading({ eyebrow, title, lead, id, center }: { eyebrow: string; title: string; lead: string; id: string; center?: boolean }) {
   return (
-    <div className="section-heading">
-      <Text size="xs" fw={700} tt="uppercase" lts={1} c="var(--th-accent-text)">{eyebrow}</Text>
-      <Title order={2} id={id} className="section-title">{title}</Title>
-      <Text c="dimmed" mt={8} maw={640}>{lead}</Text>
+    // Centred headings stack; the others split: title on the left, description on the right.
+    <div className={`lp-heading ${center ? 'is-center' : 'is-split'}`}>
+      <div>
+        <span className="lp-eyebrow">{eyebrow}</span>
+        <Title order={2} id={id} className="lp-heading-title">{title}</Title>
+      </div>
+      <Text className="lp-heading-lead">{lead}</Text>
     </div>
   )
 }

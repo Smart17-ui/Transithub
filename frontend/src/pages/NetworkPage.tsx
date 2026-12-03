@@ -179,7 +179,7 @@ function Buses({ token, manage }: { token: string; manage: boolean }) {
         <Text size="sm" c="dimmed" mb="sm">The seat layout. Seats are numbered row by row from the front.</Text>
         {manage && (
           <Stack gap="xs" mb="md">
-            <TextInput label="Name" placeholder="Coach 2+2" value={type.name} onChange={(e) => setType({ ...type, name: e.currentTarget.value })} />
+            <TextInput label="Name" placeholder="Big bus 2+2" value={type.name} onChange={(e) => setType({ ...type, name: e.currentTarget.value })} />
             <Group grow>
               <NumberInput label="Rows" min={1} max={30} value={type.seatRows} onChange={(v) => setType({ ...type, seatRows: Number(v) || 1 })} />
               <TextInput label="One row" description="Letters are seats, - is the aisle" value={type.seatColumns}

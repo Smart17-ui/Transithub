@@ -7,29 +7,27 @@ type Link = { label: string; href: string }
 /** Only links that lead somewhere real are shown; business details appear once filled in (brand/company.ts). */
 const columns: Array<{ title: string; links: Link[] }> = [
   {
-    title: 'Company',
+    title: 'Travellers',
     links: [
-      { label: 'About us', href: '/about' },
-      { label: 'Services', href: '/services' },
-      { label: 'Contact', href: '/contact' },
+      { label: 'Find a bus', href: '/find-a-bus' },
+      { label: 'Manage my booking', href: '/manage-booking' },
+      { label: 'Services for travellers', href: '/services/travellers' },
+      { label: 'Help and support', href: '/support' },
     ],
   },
   {
     title: 'Bus companies',
     links: [
       { label: 'Register your company', href: '/register' },
-      { label: 'What you will need', href: '/#join' },
       { label: 'Services for companies', href: '/services/companies' },
+      { label: 'What you’ll need', href: '/#join' },
     ],
   },
   {
-    title: 'Passengers',
+    title: 'TransitHub',
     links: [
-      { label: 'Find a bus', href: '/find-a-bus' },
-      { label: 'Manage booking', href: '/manage-booking' },
-      { label: 'Travelling with TransitHub', href: '/#passengers' },
-      { label: 'Services for passengers', href: '/services/travellers' },
-      { label: 'Help and support', href: '/support' },
+      { label: 'About us', href: '/about' },
+      { label: 'Contact us', href: '/contact' },
     ],
   },
 ]
@@ -89,9 +87,9 @@ export function SiteFooter() {
         <div className="footer-bottom">
           <div className="footer-legal">
             <span>
-              © {year} {owner}.{company.registrationNumber && <> Registered in Zambia, PACRA no. {company.registrationNumber}.</>}
+              © {year} {owner}. All rights reserved.{company.registrationNumber && <> Registered in Zambia, PACRA no. {company.registrationNumber}.</>}
             </span>
-            <span className="footer-legal-note">Personal data is handled in line with the Data Protection Act, 2021.</span>
+            <span className="footer-legal-note">Your personal data is protected in line with Zambia’s Data Protection Act, 2021.</span>
           </div>
           <div className="footer-bottom-links">
             {legalLinks.map((link) => <a key={link.label} href={link.href}>{link.label}</a>)}

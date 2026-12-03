@@ -33,11 +33,11 @@ export const theme = createTheme({
   white: '#FFFFFF',
   autoContrast: true,
   luminanceThreshold: 0.3,
-  // UI-1 (calm & premium): Plus Jakarta Sans for headings, Inter for text and numbers.
-  fontFamily: "'Inter Variable', 'Segoe UI', Arial, sans-serif",
+  // GitHub's open-source typefaces (SIL OFL), self-hosted: Mona Sans for text and numbers, Hubot Sans for headings.
+  fontFamily: "'Mona Sans Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif",
   fontFamilyMonospace: "'JetBrains Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace",
   headings: {
-    fontFamily: "'Plus Jakarta Sans Variable', 'Inter Variable', 'Segoe UI', Arial, sans-serif",
+    fontFamily: "'Hubot Sans Variable', 'Mona Sans Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif",
     fontWeight: '700',
     sizes: {
       h1: { fontSize: 'clamp(2rem, 1.4rem + 2.2vw, 2.75rem)', lineHeight: '1.12' },

@@ -48,7 +48,7 @@ export function NewRegistrationPage({ token }: { token: string }) {
       </section>
       <aside className="side-column">
         <Paper className="tip-card" radius="lg">
-          <img src={coachHighway} alt="A coach on an open road" className="tip-photo" />
+          <img src={coachHighway} alt="A bus on an open road" className="tip-photo" />
           <div className="tip-body">
             <Text size="xs" fw={700} tt="uppercase" lts={1} className="tip-kicker">Field capture</Text>
             <Text fw={600} mt="sm">Registering in the field?</Text>

@@ -1,18 +1,22 @@
-import { useState, type FormEvent } from 'react'
-import { Anchor, Button, Checkbox, Paper, Select, SimpleGrid, Text, TextInput, Textarea, Title } from '@mantine/core'
+import { useState, type FormEvent, type ReactNode } from 'react'
+import { Anchor, Button, Checkbox, SegmentedControl, Select, SimpleGrid, Text, TextInput, Textarea, Title } from '@mantine/core'
+import {
+  IconArrowRight, IconBus, IconCertificate, IconCircleCheckFilled, IconFileUpload, IconHeadset, IconId,
+  IconLicense, IconLock, IconPhone, IconShieldCheck, IconUserPlus,
+} from '@tabler/icons-react'
 import { useMutation } from '@tanstack/react-query'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { api } from '../api/client'
 import { userManager } from '../auth/oidc'
 import { company } from '../brand/company'
 import { ApiError } from '../components/common'
-import { PublicPage } from '../components/PublicPage'
+import { SiteFooter } from '../components/SiteFooter'
 
 /**
- * "Register your company": a bus company asks to join. Until self-service
- * registration exists, the request reaches the team's Enquiries inbox
- * (topic COMPANY_REGISTRATION) and an Onboarding Officer completes the
- * registration with the company.
+ * "Register your company": a split page. On the left, what registering involves; on the
+ * right, one card with the two ways in: create an account and apply online (SS-13), or
+ * leave details for the team (an enquiry with topic COMPANY_REGISTRATION, completed by an
+ * Onboarding Officer with the company). Linking to /register#team opens the second.
  */
 type Form = {
   companyName: string
@@ -26,41 +30,92 @@ type Form = {
   website: string
 }
 
+type Path = 'online' | 'team'
+
 const empty: Form = { companyName: '', contactName: '', phone: '', email: '', location: '', fleetSize: '', message: '', consent: false, website: '' }
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PHONE = /^\+?[0-9 -]{7,20}$/
 const fleetSizes = ['1–5 buses', '6–20 buses', '21–50 buses', 'More than 50 buses']
 
+const steps: { icon: ReactNode; title: string; text: string }[] = [
+  { icon: <IconUserPlus size={18} stroke={1.8} />, title: 'Apply', text: 'Create your account and fill in your company details, or let our team do it with you.' },
+  { icon: <IconFileUpload size={18} stroke={1.8} />, title: 'Send your documents', text: 'Upload them securely. We tell you straight away if anything is missing.' },
+  { icon: <IconShieldCheck size={18} stroke={1.8} />, title: 'We check your company', text: 'Our team verifies your details and lets you know the outcome by email.' },
+  { icon: <IconBus size={18} stroke={1.8} />, title: 'Get started', text: 'Once approved, you receive your TransitHub company code and set up your buses and routes.' },
+]
+
+const documents: { icon: ReactNode; title: string; source: string }[] = [
+  { icon: <IconCertificate size={20} stroke={1.6} />, title: 'Certificate of Incorporation', source: 'PACRA' },
+  { icon: <IconLicense size={20} stroke={1.6} />, title: 'Road Service Licence', source: 'RTSA' },
+  { icon: <IconId size={20} stroke={1.6} />, title: 'NRC or passport', source: 'Each director who will sign' },
+]
+
 export function RegisterCompanyPage() {
+  const { hash } = useLocation()
+  const [path, setPath] = useState<Path>(hash === '#team' ? 'team' : 'online')
   return (
-    <PublicPage eyebrow="Register your company" title="Bring your bus company to TransitHub"
-      lead="Create your account to apply online, or ask our team to help you register.">
-      <section className="landing-section" aria-label="Registration request">
-        <ApplyOnline />
-        <div className="register-layout">
-          <RegisterForm />
-          <aside className="register-aside">
-            <Paper className="service-card" radius="lg" p="lg">
-              <Text fw={700}>What happens next</Text>
-              <ol className="register-next">
-                <li>Our team contacts you, usually by phone.</li>
-                <li>We complete your registration together and collect your documents.</li>
-                <li>We check your company and let you know the outcome.</li>
-                <li>Once approved, you receive your TransitHub company code.</li>
-              </ol>
-            </Paper>
-            <Paper className="service-card" radius="lg" p="lg">
-              <Text fw={700}>Have these ready</Text>
-              <ul className="tick-list">
-                <li>Certificate of Incorporation (PACRA)</li>
-                <li>Road Service Licence (RTSA)</li>
-                <li>NRC or passport for each director who will sign</li>
-              </ul>
-            </Paper>
-          </aside>
+    <div className="landing public-page register-page">
+      <section className="reg-shell" aria-labelledby="reg-title">
+        <div className="reg-intro">
+          <div className="reg-head">
+            <span className="reg-badge">For bus companies</span>
+            <Title order={1} id="reg-title" className="reg-title">Bring your bus company to TransitHub</Title>
+            <Text className="reg-lead">
+              Apply online in a few minutes. Once you are approved, you manage your buses, trips and ticket sales in one place.
+            </Text>
+          </div>
+
+          <div className="reg-details">
+          <div className="reg-block">
+            <Text className="reg-block-label">How registration works</Text>
+            <ol className="reg-steps">
+              {steps.map((s, i) => (
+                <li key={s.title} className="reg-step">
+                  <span className="reg-step-icon" aria-hidden>{s.icon}</span>
+                  <div>
+                    <Text className="reg-step-title"><span className="reg-step-number">Step {i + 1}</span>{s.title}</Text>
+                    <Text className="reg-step-text">{s.text}</Text>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+
+          <div className="reg-block">
+            <Text className="reg-block-label">Have these ready</Text>
+            <ul className="reg-docs">
+              {documents.map((d) => (
+                <li key={d.title} className="reg-doc">
+                  <span className="reg-doc-icon" aria-hidden>{d.icon}</span>
+                  <div>
+                    <Text className="reg-doc-title">{d.title}</Text>
+                    <Text className="reg-doc-source">{d.source}</Text>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+          </div>
+        </div>
+
+        <div className="reg-panel">
+          <SegmentedControl fullWidth size="md" className="reg-switch" value={path} onChange={(v) => setPath(v as Path)}
+            aria-label="How would you like to register?"
+            data={[
+              { value: 'online', label: <span className="reg-switch-label"><IconUserPlus size={16} stroke={1.8} />Apply online</span> },
+              { value: 'team', label: <span className="reg-switch-label"><IconHeadset size={16} stroke={1.8} />Get help from our team</span> },
+            ]} />
+          <div className="reg-panel-body">
+            {path === 'online' ? <ApplyOnline onNeedHelp={() => setPath('team')} /> : <RegisterForm />}
+          </div>
+          <div className="reg-panel-foot">
+            <IconLock size={16} stroke={1.8} aria-hidden />
+            <span>Your details are protected under Zambia’s Data Protection Act, 2021.</span>
+          </div>
         </div>
       </section>
-    </PublicPage>
+      <SiteFooter />
+    </div>
   )
 }
 
@@ -68,29 +123,48 @@ export function RegisterCompanyPage() {
  * Self-service sign-up (Release 1 §9, SS-13): opens the sign-in service's
  * "Create your account" page directly, with what the account is for.
  */
-function ApplyOnline() {
+function ApplyOnline({ onNeedHelp }: { onNeedHelp: () => void }) {
   const [error, setError] = useState('')
-  const start = () => {
+  const unavailable = () => setError('Our sign-in service isn’t responding right now. Please try again in a moment.')
+  const create = () => {
     setError('')
-    userManager.signinRedirect({ prompt: 'create', state: { returnTo: '/' } })
-      .catch(() => setError('Our sign-in service isn’t responding right now. Please try again in a moment.'))
+    userManager.signinRedirect({ prompt: 'create', state: { returnTo: '/' } }).catch(unavailable)
+  }
+  const signIn = () => {
+    setError('')
+    userManager.signinRedirect({ state: { returnTo: '/' } }).catch(unavailable)
   }
   return (
-    <Paper className="service-card apply-online" radius="lg" p="xl" mb="lg">
-      <div>
-        <Text size="xs" fw={700} tt="uppercase" lts={1} c="var(--th-accent-text)">Apply online</Text>
-        <Title order={2} className="apply-online-title">Create your account to get started</Title>
-        <Text c="dimmed" mt={6} maw={620}>
-          The account is for you, the owner, director or manager applying for the company. Use your own email address.
-          Once your company is approved, the same account manages your company on TransitHub.
+    <div>
+      <Title order={2} className="reg-panel-title">Create your TransitHub account</Title>
+      <Text className="reg-panel-lead">
+        For the owner, director or manager applying for the company. Use your own email address: once your company is
+        approved, the same account manages it.
+      </Text>
+      <ul className="reg-benefits">
+        <li><IconCircleCheckFilled size={20} aria-hidden />Save your application and finish it later</li>
+        <li><IconCircleCheckFilled size={20} aria-hidden />Upload your documents from your phone or computer</li>
+        <li><IconCircleCheckFilled size={20} aria-hidden />Follow every step of the review in one place</li>
+      </ul>
+      {error && <Text size="sm" c="var(--th-danger-text)" mb="sm" role="alert">{error}</Text>}
+      <Button fullWidth size="lg" color="teal" onClick={create} rightSection={<IconArrowRight size={18} />}>
+        Create your account
+      </Button>
+      <Text size="sm" ta="center" mt="md" c="dimmed">
+        Already have an account? <Anchor component="button" type="button" fw={600} onClick={signIn}>Sign in</Anchor>
+      </Text>
+
+      <div className="reg-notes">
+        <Text size="sm" c="dimmed">
+          Prefer not to fill it in yourself?{' '}
+          <Anchor component="button" type="button" fw={600} onClick={onNeedHelp}>Our team can help</Anchor>
         </Text>
-        <Text size="sm" c="dimmed" mt="sm">
-          Travelling? You don’t need an account to book. TransitHub or bus company staff? Your administrator sets up your account.
+        <Text size="sm" c="dimmed">
+          Travelling? You don’t need an account to book. <Anchor component={Link} to="/find-a-bus" fw={600}>Find a bus</Anchor>
         </Text>
-        {error && <Text size="sm" c="red" mt="sm" role="alert">{error}</Text>}
+        <Text size="sm" c="dimmed">TransitHub or bus company staff? Your administrator sets up your account.</Text>
       </div>
-      <Button size="md" radius="xl" color="teal" onClick={start}>Create your account <span className="button-arrow">→</span></Button>
-    </Paper>
+    </div>
   )
 }
 
@@ -138,58 +212,68 @@ function RegisterForm() {
 
   if (send.isSuccess) {
     return (
-      <Paper className="service-card contact-form" radius="xl" p="xl">
-        <span className="success-mark" aria-hidden>✓</span>
-        <Title order={2} className="contact-success-title">Thank you, we have received your request.</Title>
-        <Text c="dimmed" mt="sm">
+      <div className="reg-success">
+        <span className="reg-success-mark" aria-hidden><IconCircleCheckFilled size={44} /></span>
+        <Title order={2} className="reg-panel-title">Thank you, we have your request</Title>
+        <Text className="reg-panel-lead">
           Our team will contact <b>{form.contactName.trim()}</b> on <b>{form.phone.trim()}</b> to start the registration of{' '}
           <b>{form.companyName.trim()}</b>.
         </Text>
-        {send.data.reference && <Text mt="md">Your reference number is <b>{send.data.reference}</b>.</Text>}
-        <Button component={Link} to="/" variant="default" radius="xl" mt="xl">Back to the home page</Button>
-      </Paper>
+        {send.data.reference && (
+          <div className="reg-reference">
+            <Text size="xs" c="dimmed" tt="uppercase" fw={600} lts={0.6}>Your reference</Text>
+            <Text fw={700} size="lg">{send.data.reference}</Text>
+          </div>
+        )}
+        <Button component={Link} to="/" variant="default" mt="xl">Back to the home page</Button>
+      </div>
     )
   }
 
   return (
-    <Paper component="form" className="service-card contact-form" radius="xl" p="xl" onSubmit={submit} noValidate>
-      <Title order={2} className="contact-form-title">Or ask our team to help you</Title>
-      <Text size="sm" c="dimmed" mt={4}>It takes about two minutes. Fields marked with * are required.</Text>
+    <form onSubmit={submit} noValidate>
+      <Title order={2} className="reg-panel-title">Let our team register you</Title>
+      <Text className="reg-panel-lead">
+        Leave your details and we’ll call you to complete the registration together. It takes about two minutes.
+      </Text>
 
-      <TextInput label="Company name" required mt="lg" autoComplete="organization" placeholder="As registered with PACRA"
-        value={form.companyName} error={show(errors.companyName)} onChange={(e) => set('companyName', e.currentTarget.value)} maxLength={200} />
-      <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="sm" mt="sm">
-        <TextInput label="Your name" required autoComplete="name" value={form.contactName} error={show(errors.contactName)}
-          onChange={(e) => set('contactName', e.currentTarget.value)} maxLength={200} />
-        <TextInput label="Phone number" required type="tel" autoComplete="tel" placeholder="+260 …" value={form.phone}
-          error={show(errors.phone)} onChange={(e) => set('phone', e.currentTarget.value)} />
-        <TextInput label="Email address" required type="email" autoComplete="email" value={form.email}
-          error={show(errors.email)} onChange={(e) => set('email', e.currentTarget.value)} maxLength={254} />
-        <TextInput label="Town or district" placeholder="e.g. Lusaka" value={form.location}
-          onChange={(e) => set('location', e.currentTarget.value)} maxLength={100} />
-      </SimpleGrid>
-      <Select label="How many buses do you run?" mt="sm" placeholder="Choose one (optional)" data={fleetSizes}
-        value={form.fleetSize || null} onChange={(v) => set('fleetSize', v ?? '')} clearable />
-      <Textarea label="Anything else we should know?" mt="sm" placeholder="Optional, for example your main routes"
-        autosize minRows={3} maxLength={2000} value={form.message} onChange={(e) => set('message', e.currentTarget.value)} />
+      <div className="reg-fields">
+        <TextInput label="Company name" required size="md" autoComplete="organization" placeholder="As registered with PACRA"
+          value={form.companyName} error={show(errors.companyName)} onChange={(e) => set('companyName', e.currentTarget.value)} maxLength={200} />
+        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md" verticalSpacing="md">
+          <TextInput label="Your name" required size="md" autoComplete="name" value={form.contactName} error={show(errors.contactName)}
+            onChange={(e) => set('contactName', e.currentTarget.value)} maxLength={200} />
+          <TextInput label="Phone number" required size="md" type="tel" autoComplete="tel" placeholder="+260 …" value={form.phone}
+            error={show(errors.phone)} onChange={(e) => set('phone', e.currentTarget.value)} />
+          <TextInput label="Email address" required size="md" type="email" autoComplete="email" value={form.email}
+            error={show(errors.email)} onChange={(e) => set('email', e.currentTarget.value)} maxLength={254} />
+          <TextInput label="Town or district" size="md" placeholder="e.g. Lusaka" value={form.location}
+            onChange={(e) => set('location', e.currentTarget.value)} maxLength={100} />
+        </SimpleGrid>
+        <Select label="How many buses do you run?" size="md" placeholder="Choose one (optional)" data={fleetSizes}
+          value={form.fleetSize || null} onChange={(v) => set('fleetSize', v ?? '')} clearable />
+        <Textarea label="Anything else we should know?" size="md" placeholder="Optional, for example your main routes"
+          autosize minRows={3} maxLength={2000} value={form.message} onChange={(e) => set('message', e.currentTarget.value)} />
+      </div>
 
       <div className="hp-field" aria-hidden="true">
         <label>Leave this field empty<input tabIndex={-1} autoComplete="off" value={form.website}
           onChange={(e) => set('website', e.currentTarget.value)} /></label>
       </div>
 
-      <Checkbox mt="md" checked={form.consent} error={show(errors.consent)} onChange={(e) => set('consent', e.currentTarget.checked)}
+      <Checkbox mt="lg" checked={form.consent} error={show(errors.consent)} onChange={(e) => set('consent', e.currentTarget.checked)}
         label="I agree that TransitHub may use these details to contact me about registering my company, in line with the Data Protection Act, 2021." />
 
       {send.error && <ApiError error={send.error} />}
-      <Button type="submit" size="md" radius="xl" color="teal" mt="lg" loading={send.isPending}>
-        Send registration request <span className="button-arrow">→</span>
+      <Button type="submit" fullWidth size="lg" color="teal" mt="lg" loading={send.isPending} rightSection={<IconArrowRight size={18} />}>
+        Send registration request
       </Button>
       {company.phone && (
-        <Text size="sm" c="dimmed" mt="md">
-          Prefer to talk first? Call us on <Anchor href={`tel:${company.phone.replace(/\s/g, '')}`}>{company.phone}</Anchor>.
+        <Text size="sm" ta="center" c="dimmed" mt="md">
+          <IconPhone size={14} style={{ verticalAlign: '-2px', marginRight: 4 }} aria-hidden />
+          Prefer to talk first? Call us on <Anchor href={`tel:${company.phone.replace(/\s/g, '')}`} fw={600}>{company.phone}</Anchor>
         </Text>
       )}
-    </Paper>
+    </form>
   )
 }

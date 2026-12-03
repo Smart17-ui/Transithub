@@ -1,97 +1,104 @@
-import { Button, Paper, Text, Title } from '@mantine/core'
+import { Button, Text, Title } from '@mantine/core'
+import { IconArrowRight, IconCircleCheckFilled, IconPhone } from '@tabler/icons-react'
 import { Link } from 'react-router'
 import coachHighway from '../assets/photos/coach-highway.jpg'
 import driver from '../assets/photos/driver.jpg'
 import { company } from '../brand/company'
 import { PublicPage } from '../components/PublicPage'
-import { RouteArt } from '../components/RouteArt'
-import { IconChart, IconLock, IconRoute, IconScale, IconShield } from './LandingPage'
+import { IconLock, IconMessage, IconRoute, IconShield } from './LandingPage'
 
 /**
  * About TransitHub. Only statements the company can stand behind: mission,
- * what we do and our principles. Company history, leadership and figures
- * are added when the business supplies them.
+ * what we do and what we stand for. Company history, leadership and figures
+ * are added when the business supplies them. Says what we do, never how it
+ * works inside (see the decision log, 2 Dec 2026).
  */
 const principles = [
-  { icon: <IconShield />, title: 'We check every company',
-    text: 'Every bus company is checked by our team before it can sell tickets, so you know who you are travelling with.' },
+  { icon: <IconShield />, title: 'Approved companies only',
+    text: 'Every bus company is approved by our team before it can sell tickets, so you know who you’re travelling with.' },
   { icon: <IconRoute />, title: 'Made for Zambia',
-    text: 'Designed around how people in Zambia travel and pay: intercity coaches, booking offices and mobile money.' },
-  { icon: <IconLock />, title: 'Your information is safe',
-    text: 'We protect your personal details in line with Zambia’s Data Protection Act.' },
-  { icon: <IconScale />, title: 'Fair and open',
-    text: 'Every decision comes with clear reasons, and companies can appeal if they disagree.' },
+    text: 'Built around how people here travel and pay: intercity buses, booking offices and mobile money.' },
+  { icon: <IconLock />, title: 'Your details stay private',
+    text: 'We keep your personal details safe, in line with Zambia’s Data Protection Act.' },
+  { icon: <IconMessage />, title: 'Clear and fair',
+    text: 'We explain our decisions plainly, and our team is always here to answer your questions.' },
 ]
 
 const whatWeDo = [
   {
-    image: driver, alt: 'A smiling coach driver welcoming passengers', title: 'For passengers',
-    text: 'One place to find a trusted bus, book a seat and pay with mobile money, with your ticket delivered the way you prefer.',
-    points: ['Only checked bus companies', 'Book online or at the counter', 'Your ticket instantly, your way'],
+    image: driver, alt: 'A smiling bus driver at the wheel', eyebrow: 'For passengers', title: 'Travel with confidence',
+    text: 'Find a bus from an approved company, choose your seat and pay with mobile money. Your ticket arrives straight away.',
+    points: ['Only approved bus companies', 'Book online, any time of day', 'Your ticket instantly, by SMS'],
+    action: { label: 'Find a bus', to: '/find-a-bus' },
   },
   {
-    image: coachHighway, alt: 'A coach on an open road', title: 'For bus and coach companies',
-    text: 'Simple tools to sell more tickets and run the whole business, from buses and staff to parcels and money.',
-    points: ['Sell online, at counters and through agents', 'Ticket money paid to your own account', 'Everything in one place'],
+    image: coachHighway, alt: 'A bus on an open road', eyebrow: 'For bus companies', title: 'Grow your business',
+    text: 'Simple tools to sell more tickets and run your business, from your buses and staff to your trips and daily sales.',
+    points: ['Sell online and at your booking offices', 'Accept mobile money', 'Everything in one simple dashboard'],
+    action: { label: 'Register your company', to: '/register' },
   },
 ]
 
 export function AboutPage() {
   return (
     <PublicPage eyebrow="About us" title="About TransitHub"
-      lead="TransitHub brings Zambia’s bus and coach travel together in one place: an easy, trusted way for passengers to travel, and simple tools for bus companies to run their business."
+      lead="TransitHub brings Zambia’s bus travel together in one place: an easy, trusted way for passengers to travel, and simple tools for bus companies to run their business."
       aside={<MissionStatement />}>
 
-      <section className="landing-section" aria-labelledby="what-title">
-        <Text size="xs" fw={700} tt="uppercase" lts={1} c="var(--th-accent-text)">What we do</Text>
-        <Title order={2} id="what-title" className="section-title">Two sides of every journey</Title>
-        <div className="about-split">
+      <section className="lp-section" aria-labelledby="what-title">
+        <div className="lp-heading is-split">
+          <div>
+            <span className="lp-eyebrow">What we do</span>
+            <Title order={2} id="what-title" className="lp-heading-title">Two sides of every journey</Title>
+          </div>
+          <Text className="lp-heading-lead">We serve the people who travel and the companies that carry them.</Text>
+        </div>
+        <div className="about-sides">
           {whatWeDo.map((side) => (
-            <Paper key={side.title} className="about-card" radius="xl">
-              <img src={side.image} alt={side.alt} className="about-card-photo" width={612} height={300} loading="lazy" />
-              <div className="about-card-body">
-                <Text fw={700} size="xl">{side.title}</Text>
-                <Text c="dimmed" mt={8} lh={1.65}>{side.text}</Text>
-                <ul className="tick-list">{side.points.map((p) => <li key={p}>{p}</li>)}</ul>
+            <article key={side.title} className="about-side">
+              <div className="about-side-photo"><img src={side.image} alt={side.alt} width={612} height={300} loading="lazy" /></div>
+              <div className="about-side-body">
+                <span className="lp-eyebrow">{side.eyebrow}</span>
+                <Title order={3} className="lp-feature-title about-side-title">{side.title}</Title>
+                <Text className="lp-card-text">{side.text}</Text>
+                <ul className="lp-checks">
+                  {side.points.map((p) => <li key={p}><IconCircleCheckFilled size={20} aria-hidden />{p}</li>)}
+                </ul>
+                <Link to={side.action.to} className="lp-hero-link about-side-link">{side.action.label}<IconArrowRight size={16} aria-hidden /></Link>
               </div>
-            </Paper>
-          ))}
-        </div>
-      </section>
-
-      <section className="landing-section" aria-labelledby="principles-title">
-        <div className="section-heading section-heading-center">
-          <Text size="xs" fw={700} tt="uppercase" lts={1} c="var(--th-accent-text)">Our principles</Text>
-          <Title order={2} id="principles-title" className="section-title">What we stand for</Title>
-        </div>
-        <div className="principle-grid">
-          {principles.map((p) => (
-            <article key={p.title} className="trust-card">
-              <span className="trust-icon" aria-hidden>{p.icon}</span>
-              <Text fw={700} size="lg" mt="lg">{p.title}</Text>
-              <Text size="sm" c="dimmed" mt={8} lh={1.65}>{p.text}</Text>
             </article>
           ))}
         </div>
       </section>
 
-      <section className="cta-band" aria-labelledby="about-cta-title">
-        <RouteArt />
-        <div className="cta-content">
-          <Text size="xs" fw={700} tt="uppercase" lts={1} className="cta-eyebrow">Join us</Text>
-          <Title order={2} id="about-cta-title" className="cta-title">Run a bus or coach company?</Title>
-          <Text className="cta-lead">Join TransitHub and give your passengers an easy, trusted way to book with you.</Text>
+      <section className="lp-section" aria-labelledby="principles-title">
+        <div className="lp-heading is-center">
+          <span className="lp-eyebrow">Our principles</span>
+          <Title order={2} id="principles-title" className="lp-heading-title">What we stand for</Title>
         </div>
-        <div className="cta-actions">
-          <Button size="lg" radius="xl" color="teal" component={Link} to="/register" fullWidth>
-            Register your company <span className="button-arrow">→</span>
-          </Button>
-          <Button size="lg" radius="xl" variant="outline" className="hero-secondary" component={Link} to="/contact" fullWidth>
-            Talk to our team
-          </Button>
+        <div className="lp-trust about-principles">
+          {principles.map((p) => (
+            <article key={p.title} className="lp-trust-item">
+              <span className="lp-icon lp-icon-lg" aria-hidden>{p.icon}</span>
+              <Text className="lp-card-title">{p.title}</Text>
+              <Text className="lp-card-text">{p.text}</Text>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="lp-cta" aria-labelledby="about-cta-title">
+        <div className="lp-cta-inner">
+          <span className="lp-eyebrow">For bus companies</span>
+          <Title order={2} id="about-cta-title" className="lp-cta-title">Run a bus <span className="lp-gradient-text">company?</span></Title>
+          <Text className="lp-cta-lead">Join TransitHub and give your passengers an easy, trusted way to book with you.</Text>
+          <div className="lp-actions lp-actions-center">
+            <Button size="lg" color="teal" component={Link} to="/register" rightSection={<IconArrowRight size={18} />}>Register your company</Button>
+            <Button size="lg" variant="default" component={Link} to="/contact">Talk to our team</Button>
+          </div>
           {company.phone && (
-            <Text size="sm" className="cta-phone">
-              Prefer to talk? Call <a href={`tel:${company.phone.replace(/\s/g, '')}`}>{company.phone}</a>
+            <Text className="lp-cta-phone">
+              <IconPhone size={15} aria-hidden /> Prefer to talk? Call <a href={`tel:${company.phone.replace(/\s/g, '')}`}>{company.phone}</a>
             </Text>
           )}
         </div>
@@ -103,10 +110,10 @@ export function AboutPage() {
 /** The mission, shown as a highlighted statement in the page header. */
 function MissionStatement() {
   return (
-    <figure className="mission-quote">
-      <span className="trust-icon" aria-hidden><IconChart /></span>
-      <Text size="xs" fw={700} tt="uppercase" lts={1} className="page-hero-eyebrow" mt="md">Our mission</Text>
-      <blockquote className="mission-quote-text">To make bus travel in Zambia safer, simpler and more reliable.</blockquote>
+    <figure className="about-mission">
+      <span className="about-mission-mark" aria-hidden>“</span>
+      <span className="lp-eyebrow">Our mission</span>
+      <blockquote className="about-mission-text">To make bus travel in Zambia safer, simpler and more reliable.</blockquote>
     </figure>
   )
 }

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Badge, Button, Group, Paper, Text, Title } from '@mantine/core'
 import { Link, Navigate, NavLink, useLocation, useParams } from 'react-router'
-import { IconBus, IconUsers } from '@tabler/icons-react'
+import { IconArrowRight, IconBus, IconUsers } from '@tabler/icons-react'
 import { PublicPage } from '../components/PublicPage'
 import { IconBuilding, IconChart, IconRoute, IconShield, IconTicket, IconWallet } from './LandingPage'
 
@@ -15,7 +15,7 @@ const companyServices: Service[] = [
   { name: 'Counter ticket sales', available: true, icon: <IconTicket />,
     text: 'Sell tickets at your booking offices from a live seat map, with cash-ups at the end of every shift.' },
   { name: 'Online sales', available: true, icon: <IconWallet />,
-    text: 'Passengers find your buses and pay with MTN MoMo, Airtel Money or Zamtel Money. Ticket money goes straight to your company’s own account.' },
+    text: 'Passengers find your buses, choose their seats and pay with MTN MoMo, Airtel Money or Zamtel Money.' },
   { name: 'Your staff', available: true, icon: <IconBuilding />,
     text: 'Invite your ticket agents, supervisors and conductors, each with access to just what their job needs.' },
   { name: 'Business reports', available: true, icon: <IconChart />,
@@ -49,8 +49,8 @@ const audiences = {
     lead: 'Find your bus, choose your seat and pay with mobile money, all from your phone.',
     services: travellerServices,
     actions: <>
-      <Button radius="xl" color="teal" component={Link} to="/find-a-bus">Find a bus</Button>
-      <Button radius="xl" variant="default" component={Link} to="/support">Help and support</Button>
+      <Button size="lg" color="teal" component={Link} to="/find-a-bus" rightSection={<IconArrowRight size={18} />}>Find a bus</Button>
+      <Button size="lg" variant="default" component={Link} to="/support">Help and support</Button>
     </>,
   },
   companies: {
@@ -58,8 +58,8 @@ const audiences = {
     lead: 'Fill more seats, sell at the counter and online, and see how your business is doing.',
     services: companyServices,
     actions: <>
-      <Button radius="xl" color="teal" component={Link} to="/register">Register your company</Button>
-      <Button radius="xl" variant="default" component={Link} to="/contact">Talk to our team</Button>
+      <Button size="lg" color="teal" component={Link} to="/register" rightSection={<IconArrowRight size={18} />}>Register your company</Button>
+      <Button size="lg" variant="default" component={Link} to="/contact">Talk to our team</Button>
     </>,
   },
 }
@@ -78,32 +78,49 @@ export function ServicesPage() {
     <PublicPage eyebrow="Services" title={page.title} lead={page.lead}>
       <section className="landing-section" aria-label="Services">
         <nav className="audience-switch" aria-label="Who the services are for">
-          <NavLink to="/services/travellers" className="audience-tab">
+          <NavLink to="/services/travellers" className="audience-tab" state={{ keepScroll: true }} preventScrollReset>
             <span className="audience-tab-icon"><IconUsers size={20} /></span>
             <span><b>For travellers</b><small>Booking, tickets and changes</small></span>
           </NavLink>
-          <NavLink to="/services/companies" className="audience-tab">
+          <NavLink to="/services/companies" className="audience-tab" state={{ keepScroll: true }} preventScrollReset>
             <span className="audience-tab-icon"><IconBus size={20} /></span>
             <span><b>For bus companies</b><small>Sales, trips and reports</small></span>
           </NavLink>
         </nav>
 
         <ServiceGroup title="Available now" services={available} />
-        {soon.length > 0 && <ServiceGroup title="Coming soon" services={soon} />}
+        {soon.length > 0 && <ServiceGroup title="Coming soon" services={soon} soon />}
 
-        <Paper className="services-next" radius="lg" p="lg">
-          <Text fw={700}>{audience === 'travellers' ? 'Ready to travel?' : 'Ready to bring your buses online?'}</Text>
-          <Group gap="sm">{page.actions}</Group>
-        </Paper>
+      </section>
+
+      {/* The same light, centred closing section as the home page. */}
+      <section className="lp-cta" aria-labelledby="services-next-title">
+        <div className="lp-cta-inner">
+          <span className="lp-eyebrow">{audience === 'travellers' ? 'For travellers' : 'For bus companies'}</span>
+          <Title order={2} id="services-next-title" className="lp-cta-title">
+            {audience === 'travellers'
+              ? <>Ready to <span className="lp-gradient-text">travel?</span></>
+              : <>Ready to bring your buses <span className="lp-gradient-text">online?</span></>}
+          </Title>
+          <Text className="lp-cta-lead">
+            {audience === 'travellers'
+              ? 'Find your bus and book your seat in a few minutes. No account needed, and you pay with mobile money.'
+              : 'Apply online in a few minutes, or talk to our team first. We check your documents and let you know the outcome.'}
+          </Text>
+          <div className="lp-actions lp-actions-center">{page.actions}</div>
+        </div>
       </section>
     </PublicPage>
   )
 }
 
-function ServiceGroup({ title, services }: { title: string; services: Service[] }) {
+function ServiceGroup({ title, services, soon = false }: { title: string; services: Service[]; soon?: boolean }) {
   return (
     <div className="service-group">
-      <Title order={2} fz={20} mb="md">{title}</Title>
+      <div className="service-group-head">
+        <span className={`lp-pill ${soon ? 'lp-pill-amber' : ''}`}><span className="lp-pill-dot" aria-hidden />{title}</span>
+        <span className="service-group-count">{services.length} {services.length === 1 ? 'service' : 'services'}</span>
+      </div>
       <div className="service-grid">
         {services.map((service) => (
           <Paper key={service.name} className={`service-card ${service.available ? 'is-available' : 'is-soon'}`} radius="lg" p="lg">
