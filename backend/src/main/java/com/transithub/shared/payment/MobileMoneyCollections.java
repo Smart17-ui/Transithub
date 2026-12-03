@@ -48,10 +48,14 @@ public interface MobileMoneyCollections {
 
     /**
      * Finds a request by our own reference, when we don't know whether it reached the provider
-     * (the call failed or timed out, or its answer was never saved). Empty means the provider
-     * has no such request. Adapters whose provider can't search by our reference return empty.
+     * (the call failed or timed out, or its answer was never saved).
+     *
+     * <p>Every adapter must answer this from the provider itself: TransitHub tells a passenger
+     * "nothing was charged" only on an empty answer, so empty must mean the provider has
+     * <em>no such request</em>. If the provider can't be asked (it is down, or the call timed
+     * out), throw: TransitHub then keeps the payment open and asks again, rather than risk
+     * money arriving with no record to match it (AC-R3-PAY-03). A provider that can't search
+     * by our reference can't be plugged in until that is solved.
      */
-    default java.util.Optional<String> findRequest(String ourReference) {
-        return java.util.Optional.empty();
-    }
+    java.util.Optional<String> findRequest(String ourReference);
 }

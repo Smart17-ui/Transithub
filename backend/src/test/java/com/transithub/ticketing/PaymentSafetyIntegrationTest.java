@@ -35,6 +35,7 @@ import com.transithub.shared.payment.MobileMoneyCollections.Status;
 import com.transithub.shared.tenancy.PlatformScopeExtension;
 import com.transithub.shared.tenancy.TenantContext;
 import com.transithub.shared.tenancy.TenantScope;
+import com.transithub.ticketing.internal.TestPayments;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -70,6 +71,9 @@ class PaymentSafetyIntegrationTest {
 
     @Autowired
     private ScriptedMobileMoney provider;
+
+    @Autowired
+    private TestPayments background;
 
     @Test
     void aPaymentWeStoppedWaitingForStillCountsAndASecondPaymentForTheSameBookingIsRefunded() throws Exception {
@@ -190,6 +194,83 @@ class PaymentSafetyIntegrationTest {
     }
 
     @Test
+    void whenTheProviderCantSayWhetherARequestArrivedWeNeverTellThePassengerNothingWasCharged() throws Exception {
+        Fixture f = fixture();
+        provider.lookupsFail(true);
+        try {
+            // The request did arrive, but neither the call nor the lookup got an answer: we wait for it.
+            Held arrived = hold(f, "0966 410 021", 21);
+            provider.failNextRequest(true);
+            pay(arrived).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PAYING"));
+            UUID sent = payments(arrived).get(0);
+            assertThat(paymentStatus(sent)).isEqualTo("REQUESTED");
+            assertThat(providerReference(sent)).isNull();
+
+            // The request never arrived, and the provider can't say so yet: also waiting, not "nothing charged".
+            Held lost = hold(f, "0966 410 022", 22);
+            provider.failNextRequest(false);
+            pay(lost).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PAYING"));
+            UUID notSent = payments(lost).get(0);
+            assertThat(paymentStatus(notSent)).isEqualTo("REQUESTED");
+
+            // The provider is back. The first was approved on the phone: tickets.
+            provider.lookupsFail(false);
+            provider.confirm(sent, FARE);
+            check(arrived).andExpect(jsonPath("$.status").value("PAID"));
+            assertThat(tickets(arrived)).isOne();
+
+            // The second never reached it: after a short grace the passenger may try again.
+            check(lost).andExpect(jsonPath("$.status").value("PAYING"));
+            ageBy(f, notSent, "3 minutes");
+            check(lost).andExpect(jsonPath("$.status").value("HELD"));
+            assertThat(paymentStatus(notSent)).isEqualTo("TIMED_OUT");
+            pay(lost).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PAYING"));
+        } finally {
+            provider.lookupsFail(false);
+        }
+    }
+
+    @Test
+    void aPaymentWithNoFinalAnswerAfterTwoDaysGoesToStaffAndIsNeverDroppedSilently() throws Exception {
+        Fixture f = fixture();
+        UUID company = f.net().company();
+
+        // The provider got the request but never gives a final answer.
+        Held silent = hold(f, "0966 410 023", 23);
+        pay(silent).andExpect(status().isOk());
+        UUID payment = payments(silent).get(0);
+        ageBy(f, payment, "31 minutes");
+        background.backgroundCheck(company, payment);
+        assertThat(paymentStatus(payment)).isEqualTo("TIMED_OUT");
+
+        // Still watched within the two days...
+        ageBy(f, payment, "1 day");
+        background.backgroundCheck(company, payment);
+        assertThat(paymentStatus(payment)).isEqualTo("TIMED_OUT");
+
+        // ...then handed to staff, on the booking's activity, and no longer asked about.
+        ageBy(f, payment, "1 day");
+        background.backgroundCheck(company, payment);
+        assertThat(paymentStatus(payment)).isEqualTo("UNRESOLVED");
+        assertThat(audited("payment.unresolved", silent)).isOne();
+        provider.confirm(payment, FARE);
+        background.backgroundCheck(company, payment);
+        check(silent);
+        assertThat(paymentStatus(payment)).isEqualTo("UNRESOLVED");
+        assertThat(audited("payment.unresolved", silent)).isOne();
+
+        // A request the provider never got is closed quietly at the end of the watch: no money moved.
+        Held lost = hold(f, "0966 410 024", 24);
+        provider.failNextRequest(false);
+        pay(lost).andExpect(status().isUnprocessableContent());
+        UUID notSent = payments(lost).get(0);
+        ageBy(f, notSent, "2 days 1 minute");
+        background.backgroundCheck(company, notSent);
+        assertThat(paymentStatus(notSent)).isEqualTo("NOT_SENT");
+        assertThat(audited("payment.unresolved", lost)).isZero();
+    }
+
+    @Test
     void onlyTransitHubVerifiesAPayoutAccount() throws Exception {
         TestNetwork net = TestNetwork.create(mockMvc, jdbc);
         UUID company = net.company();
@@ -231,6 +312,7 @@ class PaymentSafetyIntegrationTest {
         private final Map<String, Status> answers = new ConcurrentHashMap<>();
         private final Map<String, String> received = new ConcurrentHashMap<>();
         private volatile @Nullable Boolean failNext;
+        private volatile boolean lookupsFail;
 
         static String referenceFor(UUID paymentId) {
             return "SCRIPTED-" + paymentId;
@@ -247,6 +329,11 @@ class PaymentSafetyIntegrationTest {
         /** The next request fails at our end; {@code arrived} says whether the provider got it anyway. */
         void failNextRequest(boolean arrived) {
             failNext = arrived;
+        }
+
+        /** While on, the provider can't be asked whether it got a request. */
+        void lookupsFail(boolean fail) {
+            lookupsFail = fail;
         }
 
         @Override
@@ -271,6 +358,9 @@ class PaymentSafetyIntegrationTest {
 
         @Override
         public Optional<String> findRequest(String ourReference) {
+            if (lookupsFail) {
+                throw new IllegalStateException("The provider is not answering");
+            }
             return Optional.ofNullable(received.get(ourReference));
         }
 
@@ -341,7 +431,8 @@ class PaymentSafetyIntegrationTest {
     }
 
     private @Nullable String providerReference(UUID payment) {
-        return jdbc.sql("SELECT provider_reference FROM payment WHERE id = :id").param("id", payment).query(String.class).single();
+        return (String) jdbc.sql("SELECT provider_reference FROM payment WHERE id = :id").param("id", payment).query()
+                .singleRow().get("provider_reference");
     }
 
     private long tickets(Held h) {
@@ -358,6 +449,18 @@ class PaymentSafetyIntegrationTest {
         TenantContext.runAs(TenantScope.company(f.net().company()), () -> jdbc.sql("""
                 UPDATE payment SET requested_at = requested_at - interval '31 minutes' WHERE id = :id
                 """).param("id", payment).update());
+    }
+
+    /** Time passes since the payment was requested. */
+    private void ageBy(Fixture f, UUID payment, String interval) {
+        TenantContext.runAs(TenantScope.company(f.net().company()), () -> jdbc.sql(
+                "UPDATE payment SET requested_at = requested_at - cast(:i AS interval) WHERE id = :id")
+                .param("i", interval).param("id", payment).update());
+    }
+
+    private long audited(String action, Held h) {
+        return jdbc.sql("SELECT count(*) FROM audit_event WHERE action = :a AND entity_id = :b")
+                .param("a", action).param("b", h.id()).query(Long.class).single();
     }
 
     /** The 10-minute hold runs out. */

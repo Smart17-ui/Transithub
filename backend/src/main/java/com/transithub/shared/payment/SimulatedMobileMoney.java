@@ -55,7 +55,11 @@ class SimulatedMobileMoney implements MobileMoneyCollections {
         return reference;
     }
 
-    /** Requests made since this process started (enough for development and tests). */
+    /**
+     * Requests made since this process started (enough for development and tests). After a
+     * restart it forgets them, so it can wrongly say "no such request"; a real adapter asks
+     * the provider.
+     */
     private final java.util.Map<String, String> requests = new java.util.concurrent.ConcurrentHashMap<>();
 
     @Override

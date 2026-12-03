@@ -20,7 +20,8 @@ import com.transithub.shared.tenancy.TenantScope;
  * Asks the payment provider about every payment still waiting, so a booking is paid (or
  * refunded, R3-3) even if the passenger closed their page, and keeps asking about payments
  * it stopped waiting for (once a minute, for {@link OnlinePaymentService#WATCH_PERIOD}), so a
- * late "paid" is never lost. The least recently checked come first, so payments that never
+ * late "paid" is never lost. After that it asks once more and, still without a final answer,
+ * closes the payment or hands it to staff to reconcile ({@code UNRESOLVED}). The least recently checked come first, so payments that never
  * resolve can't crowd out new ones. Each payment in its company's scope and its own
  * transaction; the payment row lock stops it racing the passenger's own check. Off in tests,
  * which call {@link #run()} or check through the passenger's page.
@@ -49,6 +50,11 @@ class PaymentChecker {
 
     @Scheduled(initialDelayString = "20s", fixedDelayString = "${transithub.payments.check-interval:5s}")
     void run() {
+        checkDue(jdbc, payments, clock);
+    }
+
+    /** One pass over the payments due a check (the scheduled job, and tests). */
+    static void checkDue(JdbcClient jdbc, OnlinePaymentService payments, Clock clock) {
         for (Watched w : due(jdbc, clock)) {
             try {
                 TenantContext.runAs(TenantScope.company(w.companyId()), () -> payments.checkPayment(w.paymentId()));
@@ -63,18 +69,20 @@ class PaymentChecker {
         }
     }
 
-    /** Payments to ask about now, least recently checked first. */
+    /**
+     * Payments to ask about now, least recently checked first. Those past the watch period are
+     * included, so each gets one last check before it is closed or handed to staff.
+     */
     private static List<Watched> due(JdbcClient jdbc, Clock clock) {
         Timestamp now = Timestamp.from(clock.instant());
         return TenantContext.callAs(TenantScope.platform(), () -> jdbc.sql("""
                 SELECT company_id, id FROM payment
                  WHERE status = 'REQUESTED'
-                    OR (status = 'TIMED_OUT' AND requested_at > :since
+                    OR (status = 'TIMED_OUT'
                         AND (last_checked_at IS NULL OR last_checked_at < :now - interval '1 minute'))
                  ORDER BY last_checked_at NULLS FIRST, requested_at
                  LIMIT :batch
-                """).param("since", Timestamp.from(clock.instant().minus(OnlinePaymentService.WATCH_PERIOD)))
-                .param("now", now).param("batch", BATCH)
+                """).param("now", now).param("batch", BATCH)
                 .query((rs, n) -> new Watched(rs.getObject("company_id", UUID.class), rs.getObject("id", UUID.class)))
                 .list());
     }

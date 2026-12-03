@@ -100,6 +100,14 @@ final class NotificationMessages {
                     hello + "A refund of K" + text(p, "amount") + " (" + reference + ") is waiting for a supervisor's approval.\n\n"
                             + "Open Refunds and cash-ups: " + app + "/supervisor" + signOff,
                     "TransitHub: a K" + text(p, "amount") + " refund is waiting for approval.");
+            case "alert.payment-unresolved" -> new Message(
+                    "An online payment needs checking",
+                    hello + "We asked " + text(p, "network") + " about a K" + text(p, "amount") + " payment for booking "
+                            + reference + " for two days without a final answer, so we have stopped asking.\n\n"
+                            + "Please check your " + text(p, "network") + " account statement. If the money arrived, "
+                            + "contact the passenger and arrange their tickets or a refund.\n\n"
+                            + "Open Refunds and cash-ups: " + app + "/supervisor" + signOff,
+                    "TransitHub: a K" + text(p, "amount") + " online payment (" + reference + ") needs checking.");
             case "alert.cashup-to-check" -> new Message(
                     "A cash-up is waiting to be checked",
                     hello + "An agent at " + text(p, "office") + " has closed their shift. Their cash is waiting to be checked.\n\n"

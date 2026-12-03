@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.transithub.identity.Permission;
 import com.transithub.marketplace.OnlineSalesDirectory;
 import com.transithub.operations.TripDirectory;
 import com.transithub.shared.audit.AuditRecorder;
@@ -64,8 +65,15 @@ class OnlinePaymentService {
     /** A request the provider never answers is given up after this long (the passenger may try again). */
     static final Duration PAYMENT_TIMEOUT = Duration.ofMinutes(30);
 
-    /** How long TransitHub keeps asking about a payment it stopped waiting for. */
+    /** How long TransitHub keeps asking about a payment it stopped waiting for; then staff reconcile it by hand. */
     static final Duration WATCH_PERIOD = Duration.ofDays(2);
+
+    /**
+     * A payment whose request the provider says it never got is given up after this long, so a
+     * passenger isn't left waiting for a prompt that will never come. Longer than any provider
+     * call may take, so a request still on its way isn't mistaken for a lost one.
+     */
+    static final Duration NOT_SENT_GRACE = Duration.ofMinutes(2);
 
     private final JdbcClient jdbc;
     private final ObjectProvider<MobileMoneyCollections> providers;
@@ -77,13 +85,14 @@ class OnlinePaymentService {
     private final AuditRecorder audit;
     private final NotificationOutbox outbox;
     private final SecretSealer sealer;
+    private final StaffAlerts alerts;
     private final Clock clock;
     private final TransactionTemplate tx;
 
     OnlinePaymentService(JdbcClient jdbc, ObjectProvider<MobileMoneyCollections> providers, OnlineBookingService bookings,
                          SalesService sales, RefundService refunds, OnlineSalesDirectory online, TripDirectory trips,
-                         AuditRecorder audit, NotificationOutbox outbox, SecretSealer sealer, Clock clock,
-                         PlatformTransactionManager transactions) {
+                         AuditRecorder audit, NotificationOutbox outbox, SecretSealer sealer, StaffAlerts alerts,
+                         Clock clock, PlatformTransactionManager transactions) {
         this.jdbc = jdbc;
         this.providers = providers;
         this.bookings = bookings;
@@ -94,6 +103,7 @@ class OnlinePaymentService {
         this.audit = audit;
         this.outbox = outbox;
         this.sealer = sealer;
+        this.alerts = alerts;
         this.clock = clock;
         this.tx = new TransactionTemplate(transactions);
     }
@@ -114,6 +124,28 @@ class OnlinePaymentService {
                              MobileMoneyCollections.Payee payee) {
     }
 
+    /**
+     * Whether the provider has a request of ours: found (with its reference), not found (the
+     * provider says it never got it), or unknown (the provider couldn't be asked).
+     */
+    private record Lookup(@Nullable String reference, boolean answered) {
+        static final Lookup NOT_FOUND = new Lookup(null, true);
+        static final Lookup UNKNOWN = new Lookup(null, false);
+
+        boolean found() {
+            return reference != null;
+        }
+
+        boolean notFound() {
+            return reference == null && answered;
+        }
+    }
+
+    /** The provider's answer about a payment (null when there is none), and whether it says it never got the request. */
+    private record Answer(MobileMoneyCollections.@Nullable Status status, boolean neverArrived) {
+        static final Answer NONE = new Answer(null, false);
+    }
+
     // --- the passenger pays -------------------------------------------------------------
 
     /**
@@ -122,8 +154,9 @@ class OnlinePaymentService {
      *
      * <p>Three short steps, none holding a database transaction while the provider is called:
      * record the payment; ask the provider; save the provider's reference. If the provider call
-     * fails, TransitHub asks whether the request arrived anyway before telling the passenger
-     * nothing was charged.
+     * fails, TransitHub asks whether the request arrived anyway. Only when the provider says it
+     * never got it is the passenger told nothing was charged; when the provider can't say, the
+     * payment stays open (the prompt may be on the phone) and the checks keep asking.
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     OnlineBookingService.Booking pay(UUID bookingId, String token, Network network, @Nullable String payerPhone) {
@@ -137,12 +170,18 @@ class OnlinePaymentService {
             providerReference = provider.requestCollection(r.network(), r.phone(), r.amount(), r.paymentId().toString(), r.payee());
         } catch (RuntimeException e) {
             log.warn("Payment request {} for booking {} failed at the provider: {}", r.paymentId(), bookingId, e.getMessage());
-            Optional<String> arrived = findRequest(provider, r.paymentId());
-            if (arrived.isEmpty()) {
+            Lookup arrived = findRequest(provider, r.paymentId());
+            if (arrived.notFound()) {
                 tx.executeWithoutResult(s -> notSent(r));
                 throw new TicketingRuleException("We couldn't reach the mobile-money service. Nothing was charged; please try again.");
             }
-            providerReference = arrived.get();   // it reached the provider after all: the prompt is on the phone
+            if (!arrived.found()) {
+                // We can't tell whether the prompt reached the phone: wait for it as if it did.
+                log.warn("Payment request {} for booking {}: the provider can't say whether it arrived; still waiting",
+                        r.paymentId(), bookingId);
+                return bookings.booking(bookingId);
+            }
+            providerReference = arrived.reference();   // it reached the provider after all: the prompt is on the phone
         }
         String reference = providerReference;
         tx.executeWithoutResult(s -> jdbc.sql("""
@@ -219,9 +258,16 @@ class OnlinePaymentService {
     }
 
     /**
-     * Asks the provider about one payment and acts on a final answer. A payment we are waiting
-     * for (REQUESTED) times out after {@link #PAYMENT_TIMEOUT} even when the provider can't be
-     * reached; one we stopped waiting for (TIMED_OUT) is only ever moved on by a final answer.
+     * Asks the provider about one payment and acts on a final answer. Without one:
+     * <ul>
+     *   <li>a payment we are waiting for (REQUESTED) is given up after {@link #NOT_SENT_GRACE} if
+     *       the provider says it never got the request, and otherwise after {@link #PAYMENT_TIMEOUT},
+     *       even when the provider can't be reached; the passenger may then try again;</li>
+     *   <li>one we stopped waiting for (TIMED_OUT) is watched for {@link #WATCH_PERIOD}. Then, if
+     *       the provider never got it, it is closed ({@code NOT_SENT}); otherwise money may have
+     *       moved without TransitHub knowing, so it goes to staff to reconcile by hand
+     *       ({@code UNRESOLVED}) and is never silently dropped.</li>
+     * </ul>
      */
     void checkPayment(UUID paymentId) {
         Optional<PaymentRow> row = jdbc.sql("""
@@ -239,16 +285,27 @@ class OnlinePaymentService {
         PaymentRow p = row.get();
         markChecked(p.id());
         boolean waiting = "REQUESTED".equals(p.status());
-        MobileMoneyCollections.Status status = ask(p);
+        Answer answer = ask(p);
+        MobileMoneyCollections.Status status = answer.status();
         if (status != null && status.state() == MobileMoneyCollections.State.CONFIRMED
                 && (status.transactionId() == null || status.transactionId().isBlank())) {
             log.error("Payment {} reported paid without a transaction id: not accepted; still asking", p.id());
             status = null;
         }
         if (status == null || status.state() == MobileMoneyCollections.State.PENDING) {
-            if (waiting && clock.instant().isAfter(p.requestedAt().plus(PAYMENT_TIMEOUT))) {
+            Instant now = clock.instant();
+            if (waiting && answer.neverArrived() && now.isAfter(p.requestedAt().plus(NOT_SENT_GRACE))) {
+                finishPayment(p, "TIMED_OUT", null, "The request did not reach the mobile-money service.");
+                paymentFailed(lockBooking(p.bookingId()), "payment.not-sent");
+            } else if (waiting && now.isAfter(p.requestedAt().plus(PAYMENT_TIMEOUT))) {
                 finishPayment(p, "TIMED_OUT", null, "No answer from the payer's phone.");
                 paymentFailed(lockBooking(p.bookingId()), "payment.timed-out");
+            } else if (!waiting && now.isAfter(p.requestedAt().plus(WATCH_PERIOD))) {
+                if (answer.neverArrived()) {
+                    finishPayment(p, "NOT_SENT", null, "The request never reached the mobile-money service.");
+                } else {
+                    unresolved(p);
+                }
             }
             return;
         }
@@ -270,38 +327,57 @@ class OnlinePaymentService {
         jdbc.sql("UPDATE payment SET last_checked_at = :now WHERE id = :id").param("now", now()).param("id", paymentId).update();
     }
 
-    /** The provider's answer, or null when there is none (no provider, not found, or the call failed). */
-    private MobileMoneyCollections.@Nullable Status ask(PaymentRow p) {
+    /** The provider's answer; none when there is no provider, it has no such request, or the call failed. */
+    private Answer ask(PaymentRow p) {
         MobileMoneyCollections provider = providers.getIfAvailable();
         if (provider == null || !provider.name().equals(p.provider())) {
             log.warn("No payment provider {} to check payment {}", p.provider(), p.id());
-            return null;
+            return Answer.NONE;
         }
         String reference = p.providerReference();
         if (reference == null) {
-            Optional<String> found = findRequest(provider, p.id());
-            if (found.isEmpty()) {
-                return null;
+            Lookup found = findRequest(provider, p.id());
+            if (!found.found()) {
+                return new Answer(null, found.notFound());
             }
-            reference = found.get();
+            reference = found.reference();
             jdbc.sql("UPDATE payment SET provider_reference = :ref, version = version + 1 WHERE id = :id")
                     .param("ref", reference).param("id", p.id()).update();
         }
         try {
-            return provider.status(reference);
+            return new Answer(provider.status(reference), false);
         } catch (RuntimeException e) {
             log.warn("Could not ask the provider about payment {}: {}", p.id(), e.getMessage());
-            return null;
+            return Answer.NONE;
         }
     }
 
-    private Optional<String> findRequest(MobileMoneyCollections provider, UUID paymentId) {
+    private Lookup findRequest(MobileMoneyCollections provider, UUID paymentId) {
         try {
-            return provider.findRequest(paymentId.toString());
+            Optional<String> found = provider.findRequest(paymentId.toString());
+            return found.map(reference -> new Lookup(reference, true)).orElse(Lookup.NOT_FOUND);
         } catch (RuntimeException e) {
             log.warn("Could not look up payment request {} at the provider: {}", paymentId, e.getMessage());
-            return Optional.empty();
+            return Lookup.UNKNOWN;
         }
+    }
+
+    /**
+     * Two days without a final answer about a request the provider did get: the money may or may
+     * not have reached the company's account, so its staff check their statement and settle it
+     * with the passenger. Kept on the booking's activity and sent to those who approve refunds.
+     */
+    private void unresolved(PaymentRow p) {
+        finishPayment(p, "UNRESOLVED", null, "No final answer from the mobile-money service after two days.");
+        BookingRow b = lockBooking(p.bookingId());
+        String amount = Kwacha.of(p.amount()).toPlainString();
+        log.error("Payment {} for booking {} had no final answer after {}: left to staff to reconcile",
+                p.id(), b.id(), WATCH_PERIOD);
+        audit.record("payment.unresolved", "Booking", b.id(), b.companyId(), "No final answer after two days",
+                Map.of("paymentId", p.id().toString(), "amount", amount, "network", p.network(),
+                        "providerReference", p.providerReference() == null ? "" : p.providerReference()));
+        alerts.waitingFor(b.companyId(), Permission.REFUND_APPROVE, "alert.payment-unresolved",
+                Map.of("reference", reference(b.id()), "amount", amount, "network", label(Network.valueOf(p.network()))));
     }
 
     /** The provider says the money arrived: tickets if it can buy them, otherwise a full refund. */
