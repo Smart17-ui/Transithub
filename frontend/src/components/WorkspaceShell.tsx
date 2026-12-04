@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { AppShell, Avatar, Burger, Group, Menu, NavLink, ScrollArea, Stack, Text, UnstyledButton, useMantineColorScheme } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
 import { useQuery } from '@tanstack/react-query'
@@ -64,6 +64,17 @@ export function useWorkspaceNav(token: string): Group[] {
 }
 
 const zambiaDate = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Lusaka', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date())
+const zambiaTime = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Lusaka', hour: '2-digit', minute: '2-digit' }).format(new Date())
+
+/** Today's date and the time in Zambia, ticking every 30 seconds. */
+function ZambiaClock() {
+  const [now, setNow] = useState(() => `${zambiaDate()} · ${zambiaTime()}`)
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(`${zambiaDate()} · ${zambiaTime()}`), 30_000)
+    return () => window.clearInterval(timer)
+  }, [])
+  return <span className="ws-clock">{now}</span>
+}
 
 export function WorkspaceShell({ token, userName, pageTitle, onSignOut, children }: {
   token: string; userName: string; pageTitle: string | undefined; onSignOut: () => void; children: ReactNode
@@ -72,16 +83,16 @@ export function WorkspaceShell({ token, userName, pageTitle, onSignOut, children
   const groups = useWorkspaceNav(token)
   const { pathname } = useLocation()
   return (
-    <AppShell layout="alt" header={{ height: 64 }} navbar={{ width: 268, breakpoint: "md", collapsed: { mobile: !opened } }} padding={0}>
+    <AppShell layout="alt" header={{ height: 60 }} navbar={{ width: 248, breakpoint: "md", collapsed: { mobile: !opened } }} padding={0}>
       <AppShell.Header className="ws-header">
         <Group h="100%" px="lg" justify="space-between" wrap="nowrap">
           <Group gap="sm" wrap="nowrap">
             <Burger opened={opened} onClick={toggle} hiddenFrom="md" size="sm" aria-label="Menu" />
             <Link to="/" className="ws-header-logo" aria-label="TransitHub home"><Logo size={24} /></Link>
-            <Text fw={700} size="md" className="ws-page-title" visibleFrom="md">{pageTitle ?? 'Workspace'}</Text>
+            <Text className="ws-crumb" visibleFrom="md">Workspace <span aria-hidden="true">/</span> <strong>{pageTitle ?? 'Overview'}</strong></Text>
           </Group>
           <Group gap="md" wrap="nowrap">
-            <Text size="sm" c="dimmed" visibleFrom="sm">{zambiaDate()}</Text>
+            <Text component="div" visibleFrom="sm"><ZambiaClock /></Text>
             <NotificationBell token={token} />
             <UserMenu token={token} userName={userName} onSignOut={onSignOut} />
           </Group>
@@ -89,7 +100,7 @@ export function WorkspaceShell({ token, userName, pageTitle, onSignOut, children
       </AppShell.Header>
 
       <AppShell.Navbar className="ws-nav">
-        <div className="ws-nav-brand"><Link to="/" aria-label="TransitHub home"><Logo tone="onDark" size={26} /></Link></div>
+        <div className="ws-nav-brand"><Link to="/" aria-label="TransitHub home"><Logo tone="onDark" size={24} /></Link></div>
         <CompanyCard token={token} />
         <ScrollArea className="ws-nav-scroll" type="hover">
           <Stack gap={18} p="sm">

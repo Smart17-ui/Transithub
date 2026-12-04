@@ -178,12 +178,37 @@ class TicketOfficeEdgeCasesIntegrationTest {
                 .andExpect(jsonPath("$.cashToday").value(250.00))
                 .andExpect(jsonPath("$.shiftsOpen").value(1))
                 .andExpect(jsonPath("$.nextDepartures[0].sold").value(1))
-                .andExpect(jsonPath("$.lastSevenDays.length()").value(7));
+                .andExpect(jsonPath("$.nextDepartures[0].busRegistration").doesNotExist())
+                .andExpect(jsonPath("$.nextDepartures[0].driverName").doesNotExist())
+                .andExpect(jsonPath("$.tripsWithoutBus").value(1))
+                .andExpect(jsonPath("$.tripsWithoutDriver").value(1))
+                .andExpect(jsonPath("$.driversPapersExpiring").value(0))
+                .andExpect(jsonPath("$.paymentsUnresolved").value(0))
+                .andExpect(jsonPath("$.channelsToday.counterCashTickets").value(1))
+                .andExpect(jsonPath("$.channelsToday.counterCash").value(250.00))
+                .andExpect(jsonPath("$.channelsToday.onlineTickets").value(0))
+                .andExpect(jsonPath("$.lastSevenDays.length()").value(7))
+                .andExpect(jsonPath("$.lastSevenDays[6].counterTickets").value(1))
+                .andExpect(jsonPath("$.lastSevenDays[6].onlineTickets").value(0))
+                .andExpect(jsonPath("$.routesToday").isArray());   // the trip is in two days
+
+        // With a driver on the trip, it no longer needs one; a driver whose PSV permit runs out soon is counted.
+        o.net().driveWith(mockMvc, o.trip(), 0);
+        call(o.net().peter(), post("/api/v1/drivers"), """
+                {"employeeNumber":"D-SOON","fullName":"Mwila Banda","phone":"0966 000111","licenceNumber":"L-SOON",
+                 "licenceClass":"C1","licenceExpiresOn":"2099-12-31","psvExpiresOn":"%s"}
+                """.formatted(LocalDate.now(ZoneId.of("Africa/Lusaka")).plusDays(10))).andExpect(status().isCreated());
+        mockMvc.perform(get(T + "/overview").with(o.net().peter().token()))
+                .andExpect(jsonPath("$.nextDepartures[0].driverName").value("Daniel Phiri"))
+                .andExpect(jsonPath("$.tripsWithoutDriver").value(0))
+                .andExpect(jsonPath("$.driversPapersExpiring").value(1));
+
         // A ticket agent sees the day, but not the company's takings.
         mockMvc.perform(get(T + "/overview").with(o.joseph().token()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.ticketsSoldToday").value(1))
                 .andExpect(jsonPath("$.cashToday").doesNotExist())
+                .andExpect(jsonPath("$.channelsToday").doesNotExist())
                 .andExpect(jsonPath("$.lastSevenDays[6].takings").doesNotExist());
         // Trip lists carry the seats sold.
         mockMvc.perform(get("/api/v1/trips").with(o.joseph().token())

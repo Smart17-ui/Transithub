@@ -370,8 +370,21 @@ export type Overview = {
   seatsSoldToday: number; seatsToday: number; ticketsSoldToday: number; cashToday: number | null; mobileMoneyToday: number | null
   refundsToApprove: number; refundsToPay: number; cashUpsToCheck: number; shiftsOpen: number; passengersToResolve: number
   /** R2-14, R2-13 */ shiftsOverdue: number; departuresNotRecorded: number
-  nextDepartures: { tripId: string; routeName: string; departureAt: string; busRegistration: string | null; sold: number; seats: number }[]
-  lastSevenDays: { date: string; tickets: number; takings: number | null }[]
+  /** Trips in the next 7 days that can't leave yet (R4-2); drivers whose licence or PSV permit runs out within 30 days (R4-4) */
+  tripsWithoutBus: number; tripsWithoutDriver: number; driversPapersExpiring: number
+  /** Online payments with no final answer from the provider (staff must check the statement) */
+  paymentsUnresolved: number
+  nextDepartures: {
+    tripId: string; routeName: string; departureAt: string; busRegistration: string | null; driverName: string | null
+    sold: number; boarded: number; seats: number
+  }[]
+  lastSevenDays: { date: string; tickets: number; counterTickets: number; onlineTickets: number; takings: number | null }[]
+  routesToday: { routeName: string; trips: number; sold: number; seats: number }[]
+  /** Only for people who may see sales */
+  channelsToday: {
+    counterCashTickets: number; counterCash: number; counterMobileTickets: number; counterMobile: number
+    onlineTickets: number; online: number; commission: number
+  } | null
 }
 
 export type ActivityFeed = {

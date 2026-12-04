@@ -1660,3 +1660,112 @@ h1, h2, h3, h4, .mantine-Title-root { letter-spacing: -0.01em; }
 .lp-ticket { cursor: default; user-select: auto; touch-action: auto; animation: ticket-in .9s var(--ease-glide, ease) .5s both, ticket-float 6s ease-in-out 1.6s infinite; }
 @keyframes ticket-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
 @media (prefers-reduced-motion: reduce) { .lp-ticket { animation: none; } }
+
+/* ==================================================================================
+   Workspace look v2 (December 2026): an operations console. Flat panels with 1px
+   borders instead of shadows, smaller corners, compact tables with a header band,
+   a strip of key figures, and the brand colours only: teal = good, sky = normal,
+   amber = needs action, red = a real problem. Scoped to the signed-in workspace;
+   the public site keeps its own look.
+   ================================================================================== */
+.ws-main, .ws-nav, .ws-header {
+  --mantine-radius-xs: 4px; --mantine-radius-sm: 6px; --mantine-radius-md: 7px; --mantine-radius-lg: 10px; --mantine-radius-xl: 8px;
+  --ok: #0B7A6E; --ok-tint: #E7FAF7; --info: #1D5FA8; --info-tint: #EAF3FE; --warn: #9A3412; --warn-tint: #FFF1E6;
+  --bad: #B42318; --bad-tint: #FEECEB; --band: #F7F9FC; --hair: #EEF2F8;
+}
+html:root[data-mantine-color-scheme='dark'] .ws-main, html:root[data-mantine-color-scheme='dark'] .ws-header {
+  --ok: #38C9B7; --ok-tint: #0E2C33; --info: #77B5F8; --info-tint: #13294A; --warn: #F7C266; --warn-tint: #33260F;
+  --bad: #FF8A8A; --bad-tint: #3A1A1F; --band: #1A2846; --hair: #243659;
+}
+.num { font-variant-numeric: tabular-nums; }
+
+/* Sidebar */
+.ws-nav-brand { height: 60px; padding: 0 20px; border-bottom: 1px solid #1E2E50; }
+.ws-company { margin: 14px 12px 6px; padding: 10px 12px; border-radius: 8px; background: transparent; border: 1px solid #1E2E50; }
+.ws-company-mark { flex-basis: 32px; height: 32px; border-radius: 6px; background: #1E2E50; color: var(--teal); }
+.ws-nav-group { padding: 0 10px 4px; color: #7F8FAD; font-size: 10.5px; font-weight: 600; letter-spacing: .1em; }
+.ws-nav-link { border-radius: 6px; padding: 8px 10px; font-size: 13.5px; }
+.ws-nav-link:hover { background: #1A2846; }
+.ws-nav-link[data-active] { background: #1E2E50; box-shadow: none; }
+.ws-nav-foot { border-top: 1px solid #1E2E50; }
+
+/* Top bar: solid, with a breadcrumb */
+.ws-header { background: var(--paper); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.ws-crumb { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.ws-crumb strong { color: var(--ink); font-weight: 700; }
+.ws-clock { font-size: 13px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ws-user { border-radius: 8px; }
+
+/* Page */
+.ws-content { max-width: 1400px; padding: 24px clamp(16px, 2.4vw, 32px) 56px; }
+.ws-content > * { animation-duration: .2s; }
+.page-header-icon { display: none !important; }
+.page-header-section { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+.page-header-title { font-size: clamp(22px, 2.2vw, 26px); font-weight: 800; }
+
+/* Panels: flat, bordered */
+.ws-content .panel, .ws-content .mantine-Paper-root.panel { border-radius: 10px; box-shadow: none; }
+.ws-content .panel-interactive:hover { box-shadow: none; transform: none; border-color: color-mix(in srgb, var(--teal) 45%, var(--line)); }
+.ws-panel { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+.ws-panel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 16px 20px; }
+.ws-panel-head + .ws-panel-body { padding-top: 0; }
+.ws-panel-body { padding: 0 20px 20px; }
+.ws-panel-title { margin: 0; font-size: 15px; font-weight: 700; color: var(--ink); }
+.ws-panel-sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.ws-panel-foot { padding: 12px 20px; background: var(--band); border-top: 1px solid var(--hair); font-size: 12.5px; color: var(--muted); border-radius: 0 0 10px 10px; }
+.ws-row { display: flex; flex-wrap: wrap; gap: 20px; }
+.ws-row > .wide { flex: 2 1 560px; } .ws-row > .narrow { flex: 1 1 300px; } .ws-row > .half { flex: 1 1 420px; }
+
+/* Key figures: one strip */
+.kpi-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); background: var(--paper); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.kpi { padding: 16px 20px; display: flex; flex-direction: column; gap: 6px; box-shadow: 1px 0 0 var(--hair), 0 1px 0 var(--hair); min-width: 0; }
+.kpi-label { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.kpi-value { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.kpi-value > span:first-child { font-family: var(--font-heading); font-size: clamp(24px, 2.1vw, 30px); font-weight: 800; letter-spacing: -.02em; color: var(--ink); font-variant-numeric: tabular-nums; line-height: 1.1; }
+.kpi-delta { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.kpi-delta.up { color: var(--ok); } .kpi-delta.down { color: var(--bad); } .kpi-delta.flat { color: var(--muted); }
+.kpi-hint { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.kpi-warn .kpi-value > span:first-child { color: var(--warn); }
+
+/* Older tiles, same flat language */
+.stat-tile { border-radius: 10px; box-shadow: none; padding: 16px 18px; }
+.stat-tile::before { display: none; }
+.stat-tile:hover { box-shadow: none; transform: none; }
+.stat-icon { border-radius: 6px; }
+
+/* Tables: header band, compact rows */
+.ws-content .mantine-Table-thead .mantine-Table-th, .ws-table th { background: var(--band); color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; padding: 9px 12px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+.ws-content .mantine-Table-td { padding-top: 10px; padding-bottom: 10px; border-color: var(--hair); }
+.ws-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.ws-table td { padding: 11px 12px; border-bottom: 1px solid var(--hair); color: var(--ink); }
+.ws-table tr:last-child td { border-bottom: 0; }
+.ws-table tbody tr:hover td { background: color-mix(in srgb, var(--band) 70%, transparent); }
+.ws-table .right { text-align: right; }
+.ws-table tfoot td { font-weight: 700; border-top: 1px solid var(--line); border-bottom: 0; }
+.ws-scroll { overflow-x: auto; }
+
+/* Status pills */
+.pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 10px; white-space: nowrap; }
+.pill-ok { background: var(--ok-tint); color: var(--ok); } .pill-info { background: var(--info-tint); color: var(--info); }
+.pill-warn { background: var(--warn-tint); color: var(--warn); } .pill-bad { background: var(--bad-tint); color: var(--bad); }
+.pill-muted { background: var(--band); color: var(--muted); }
+
+/* Bars and charts */
+.meter { height: 6px; border-radius: 3px; background: var(--hair); overflow: hidden; flex: 1; }
+.meter > i { display: block; height: 100%; background: var(--sky); border-radius: 3px; }
+.meter > i.full { background: var(--ok); }
+.meter-lg { height: 8px; border-radius: 4px; }
+.legend { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
+.legend > i { width: 10px; height: 10px; border-radius: 2px; }
+.bars { display: flex; align-items: flex-end; gap: 14px; height: 210px; border-bottom: 1px solid var(--line); padding: 0 6px; }
+.bars-col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; height: 100%; }
+.bars-stack { width: 100%; max-width: 56px; display: flex; flex-direction: column; }
+.bars-labels { display: flex; gap: 14px; padding: 8px 6px 0; }
+.bars-labels > span { flex: 1; text-align: center; font-size: 12px; color: var(--muted); }
+.c-counter { background: #1E3A6E; } .c-online { background: #5FD3C4; }
+html:root[data-mantine-color-scheme='dark'] .c-counter { background: #77B5F8; }
+.attention { list-style: none; margin: 0; padding: 4px 8px 8px; }
+.attention a { display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 6px; color: var(--ink); text-decoration: none; }
+.attention a:hover { background: var(--band); }
+.attention .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.dot-bad { background: #D9480F; } .dot-warn { background: var(--amber); } .dot-info { background: var(--sky); }
