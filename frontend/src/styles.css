@@ -887,7 +887,14 @@ html:root[data-mantine-color-scheme='dark'] .ws-nav { background: #0B1222; borde
 .booking-step-current .booking-step-dot { background: var(--teal); color: var(--navy); }
 .booking-step-done { color: var(--teal-ink); }
 .booking-step-done .booking-step-dot { background: var(--tint-teal); color: var(--teal-ink); }
-@media (max-width: 560px) { .booking-step-next .booking-step-label { display: none; } .booking-step-next { padding-right: 6px; } }
+/* On a phone only the current step keeps its label on screen, so the four steps fit on one line;
+   the other labels stay readable by screen readers. */
+@media (max-width: 560px) {
+  .booking-steps { flex-wrap: nowrap; }
+  .booking-step:not(.booking-step-current) .booking-step-label {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .booking-step:not(.booking-step-current) { padding-right: 6px; }
+}
 
 /* UI-1: choosing seats */
 .book-layout { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 24px; align-items: start; }

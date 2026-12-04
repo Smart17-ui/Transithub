@@ -22,27 +22,53 @@ export class ApiProblem extends Error {
 }
 
 /**
- * Called when the server says the sign-in is no longer valid (401): the session ended
- * (30 minutes idle, 10 hours at most). The app then signs the person out and sends them
- * to the sign-in page, instead of leaving them on a page that can no longer load anything.
+ * Called when the sign-in is really over: the server refused the token (401) and a fresh
+ * one couldn't be had, because the sign-in service ended the session (30 minutes idle,
+ * 10 hours at most). The app then signs the person out and sends them to the sign-in page,
+ * instead of leaving them on a page that can no longer load anything.
  */
 let sessionEndedHandler: (() => void) | null = null
 export function onSessionEnded(handler: () => void) {
   sessionEndedHandler = handler
 }
 
+/**
+ * Gets a fresh access token from the sign-in service, or null if the session is over. Set
+ * by the app. An access token lasts only minutes and is renewed in the background, but a
+ * browser slows timers in a tab left in the background (or a sleeping laptop), so a page
+ * can wake up holding an expired one: that is not the end of the session.
+ */
+let tokenRenewer: (() => Promise<string | null>) | null = null
+export function onRenewToken(renew: () => Promise<string | null>) {
+  tokenRenewer = renew
+}
+
+// Pages that wake up together share one renewal.
+let renewing: Promise<string | null> | null = null
+function renewOnce(): Promise<string | null> {
+  if (!tokenRenewer) return Promise.resolve(null)
+  renewing ??= tokenRenewer().catch(() => null).finally(() => { renewing = null })
+  return renewing
+}
+
 async function send(path: string, token: string, init: RequestInit = {}): Promise<Response> {
   const isForm = init.body instanceof FormData
-  const response = await fetch(`${baseUrl}${path}`, {
+  const attempt = (bearer: string) => fetch(`${baseUrl}${path}`, {
     ...init,
     headers: {
       Accept: 'application/json',
-      Authorization: `Bearer ${token}`,
+      Authorization: `Bearer ${bearer}`,
       ...(init.body && !isForm ? { 'Content-Type': 'application/json' } : {}),
       ...init.headers,
     },
   })
-  if (response.status === 401 && sessionEndedHandler) sessionEndedHandler()
+  let response = await attempt(token)
+  if (response.status === 401) {
+    // The token may just have expired: renew it once and try again before giving up.
+    const fresh = await renewOnce()
+    if (fresh) response = await attempt(fresh)
+    if (response.status === 401 && sessionEndedHandler) sessionEndedHandler()
+  }
   if (!response.ok) {
     const body = await response.json().catch(() => null) as
       | { title?: string; detail?: string; code?: string; missing?: string[] }

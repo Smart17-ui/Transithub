@@ -86,7 +86,7 @@ function Choose({ map, from, to }: { map: PublicSeatMap; from: number; to: numbe
               <Text fw={700} size="lg">Choose up to {map.maxSeats} seats</Text>
               <Text size="sm" c="dimmed">Tap a seat for each passenger. Grey seats are taken for your journey.</Text>
             </div>
-            <Badge variant="light" color={free <= 5 ? 'orange' : 'teal'} size="lg">{free} free</Badge>
+            <Badge variant="light" color={free <= 5 ? 'orange' : 'teal'} size="lg" style={{ flexShrink: 0 }}>{free} free</Badge>
           </Group>
           <div className="seat-legend">
             <span><i className="legend-swatch legend-free" />Free</span>

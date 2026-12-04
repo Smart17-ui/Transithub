@@ -3,7 +3,7 @@ import { AppShell, Button, Container, Group, Paper, Text, Title } from '@mantine
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import type { User } from 'oidc-client-ts'
 import { userManager } from './auth/oidc'
-import { onSessionEnded } from './api/client'
+import { onRenewToken, onSessionEnded } from './api/client'
 import { Logo } from './brand/Logo'
 import { CenterMessage } from './components/common'
 import { WorkspaceShell } from './components/WorkspaceShell'
@@ -72,6 +72,12 @@ function App() {
       })
     }
     onSessionEnded(endSession)
+    // A page that wakes up with an expired access token gets a fresh one from the refresh
+    // token (the new sign-in reaches every page through userLoaded); null if the session is over.
+    onRenewToken(async () => {
+      const renewed = await userManager.signinSilent().catch(() => null)
+      return renewed && !renewed.expired ? renewed.access_token : null
+    })
     userManager.events.addSilentRenewError(endSession)
     const onLoaded = (loaded: User) => setUser(loaded)
     const onUnloaded = () => setUser(null)
