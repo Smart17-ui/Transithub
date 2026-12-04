@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
 import { MissingSetup, PageHeader } from '../components/PageHeader'
 import { IconBus, IconTicket } from '@tabler/icons-react'
+import { LIVE } from '../lib/live'
 import { api, ApiProblem } from '../api/client'
 import type { SalesShift, SeatMap, TripSummary } from '../api/types'
 import { ApiError, useMe } from '../components/common'
@@ -85,7 +86,7 @@ function OpenShift({ token }: { token: string }) {
 
 function Sell({ token }: { token: string }) {
   const [day, setDay] = useState(zambiaToday())
-  const trips = useQuery({ queryKey: ['trips', day], queryFn: () => api.trips(token, day, day) })
+  const trips = useQuery({ queryKey: ['trips', day], queryFn: () => api.trips(token, day, day), ...LIVE })
   const [trip, setTrip] = useState<TripSummary | null>(null)
   const sellable = (trips.data ?? []).filter((t) => t.status === 'SCHEDULED' && new Date(t.departureAt) > new Date())
   return (
@@ -138,7 +139,7 @@ function SellOnTrip({ token, trip }: { token: string; trip: TripSummary }) {
   const [to, setTo] = useState<number | null>(null)
   const last = stops.length - 1
   const toPos = to ?? last
-  const seats = useQuery({ queryKey: ['seats', trip.id, from, toPos], queryFn: () => api.seatMap(token, trip.id, from, toPos), enabled: stops.length > 1 && toPos > from })
+  const seats = useQuery({ queryKey: ['seats', trip.id, from, toPos], queryFn: () => api.seatMap(token, trip.id, from, toPos), enabled: stops.length > 1 && toPos > from, ...LIVE })
   const [seat, setSeat] = useState<number | null>(null)
   return (
     <Stack gap="lg">

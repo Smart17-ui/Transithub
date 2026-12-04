@@ -190,7 +190,9 @@ class TicketOfficeEdgeCasesIntegrationTest {
                 .andExpect(jsonPath("$.lastSevenDays.length()").value(7))
                 .andExpect(jsonPath("$.lastSevenDays[6].counterTickets").value(1))
                 .andExpect(jsonPath("$.lastSevenDays[6].onlineTickets").value(0))
-                .andExpect(jsonPath("$.routesToday").isArray());   // the trip is in two days
+                .andExpect(jsonPath("$.routesToday").isArray())   // the trip is in two days
+                .andExpect(jsonPath("$.yesterdaySoFar.tickets").value(0))
+                .andExpect(jsonPath("$.yesterdaySoFar.takings").value(0));
 
         // With a driver on the trip, it no longer needs one; a driver whose PSV permit runs out soon is counted.
         o.net().driveWith(mockMvc, o.trip(), 0);

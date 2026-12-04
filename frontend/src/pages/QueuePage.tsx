@@ -1,5 +1,8 @@
 import { useState } from 'react'
-import { Badge, Button, Group, Pagination, Paper, Table, Tabs, Text, TextInput, Title } from '@mantine/core'
+import { Badge, Button, Group, Pagination, Paper, Stack, Table, Tabs, Text, TextInput, Title } from '@mantine/core'
+import { IconInbox, IconPlus } from '@tabler/icons-react'
+import { PageHeader } from '../components/PageHeader'
+import { Kpi, KpiStrip } from '../components/Panels'
 import { useDebouncedValue } from '@mantine/hooks'
 import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
@@ -72,27 +75,23 @@ export function QueuePage({ token }: { token: string }) {
   const totalPages = list.data ? Math.max(1, Math.ceil(list.data.total / PAGE_SIZE)) : 1
 
   return (
-    <div>
-      <Group justify="space-between" align="flex-end" mb="lg" className="queue-heading">
-        <div>
-          <div className="eyebrow">Workspace / registrations</div>
-          <Title order={1} className="page-title">Applications</Title>
-          <Text c="dimmed" mt={6} maw={680}>
-            {me?.roles.length ? roleIntro(me.roles) : 'Applications available to your role, ordered by most recent activity.'}
-          </Text>
-        </div>
-        <Group gap="sm">
-        <Button variant="default" radius="xl" component={Link} to="/records">Company records</Button>
-        {can('enquiry.manage') && (
-          <Button variant="default" radius="xl" component={Link} to="/enquiries">Enquiries</Button>
-        )}
-        {can('registration.capture') && (
-          <Button color="teal" radius="xl" component={Link} to="/registrations/new">
-            New application <span className="button-arrow">+</span>
-          </Button>
-        )}
-        </Group>
-      </Group>
+    <Stack gap={20}>
+      <PageHeader icon={IconInbox} section="Onboarding" title="Applications"
+        description={me?.roles.length ? roleIntro(me.roles) : 'Applications available to your role, ordered by most recent activity.'}
+        actions={<>
+          <Button variant="default" component={Link} to="/records">Company records</Button>
+          {can('enquiry.manage') && <Button variant="default" component={Link} to="/enquiries">Enquiries</Button>}
+          {can('registration.capture') && (
+            <Button color="navy" component={Link} to="/registrations/new" leftSection={<IconPlus size={16} />}>New application</Button>
+          )}
+        </>} />
+
+      <KpiStrip label="Applications by stage">
+        {stages.filter((s) => s.key !== 'all').map((s) => {
+          const n = counts[stages.indexOf(s)]?.data?.total
+          return <Kpi key={s.key} label={s.label} value={n ?? '–'} warn={s.key === 'submitted' && !!n} hint={s.hint} />
+        })}
+      </KpiStrip>
 
       <Paper className="panel" radius="lg" p={0}>
         <Tabs value={stage?.key ?? null} onChange={(key) => update({ stage: key, page: null })} color="teal">
@@ -152,7 +151,7 @@ export function QueuePage({ token }: { token: string }) {
           </Group>
         )}
       </Paper>
-    </div>
+    </Stack>
   )
 }
 

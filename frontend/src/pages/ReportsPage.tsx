@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Alert, Button, Group, Paper, SegmentedControl, SimpleGrid, Stack, Table, Text, TextInput } from '@mantine/core'
 import { useQuery } from '@tanstack/react-query'
-import { IconArmchair, IconCash, IconChartBar, IconDownload, IconReceiptRefund, IconTicket, IconUserX } from '@tabler/icons-react'
+import { IconChartBar, IconDownload } from '@tabler/icons-react'
 import { api } from '../api/client'
 import { ApiError, useMe } from '../components/common'
-import { LoadBar, PageHeader, StatTile } from '../components/PageHeader'
+import { LoadBar, PageHeader } from '../components/PageHeader'
+import { Kpi, KpiStrip } from '../components/Panels'
 import { kwacha, kwachaShort, zambiaToday } from '../lib/ticketing'
 import { toCsv } from '../lib/reports'
 
@@ -51,14 +52,14 @@ export function ReportsPage({ token }: { token: string }) {
       )}
       {report.error && <ApiError error={report.error} />}
 
-      <SimpleGrid cols={{ base: 1, xs: 2, lg: 3, xl: 6 }} spacing="md">
-        <StatTile icon={IconCash} tone="amber" label="Takings" value={r ? kwachaShort(r.totals.takings) : '–'} hint={r ? `Net of refunds ${kwachaShort(r.totals.net)}` : ' '} />
-        <StatTile icon={IconTicket} label="Tickets sold" value={r?.totals.tickets ?? '–'} hint={r?.totals.averageFare != null ? `Average fare ${kwacha(r.totals.averageFare)}` : ' '} />
-        <StatTile icon={IconArmchair} tone="sky" label="Seats filled" value={r ? `${pct(r.totals.seatsSold, r.totals.seatsOffered)}%` : '–'} hint={r ? `${r.totals.seatsSold} of ${r.totals.seatsOffered} on ${r.totals.trips} trips` : ' '} />
-        <StatTile icon={IconCash} tone="navy" label="Mobile money" value={r ? `${pct(r.totals.mobileMoney, r.totals.takings)}%` : '–'} hint={r ? `${kwachaShort(r.totals.mobileMoney)} of takings` : ' '} />
-        <StatTile icon={IconUserX} tone="red" label="No-shows" value={r ? `${pct(r.totals.noShows, r.totals.noShows + r.totals.boarded)}%` : '–'} hint={r ? `${r.totals.noShows} passengers did not board` : ' '} />
-        <StatTile icon={IconReceiptRefund} tone="amber" label="Refunds paid" value={r ? kwachaShort(r.totals.refundsPaid) : '–'} hint={r ? `${r.totals.cancelledTickets} tickets cancelled · ${r.totals.tripsCancelled} trips cancelled` : ' '} />
-      </SimpleGrid>
+      <KpiStrip>
+        <Kpi label="Takings" value={r ? kwachaShort(r.totals.takings) : '–'} hint={r ? `Net of refunds ${kwachaShort(r.totals.net)}` : ' '} />
+        <Kpi label="Tickets sold" value={r?.totals.tickets ?? '–'} hint={r?.totals.averageFare != null ? `Average fare ${kwacha(r.totals.averageFare)}` : ' '} />
+        <Kpi label="Seats filled" value={r ? `${pct(r.totals.seatsSold, r.totals.seatsOffered)}%` : '–'} hint={r ? `${r.totals.seatsSold} of ${r.totals.seatsOffered} on ${r.totals.trips} trips` : ' '} />
+        <Kpi label="Mobile money" value={r ? `${pct(r.totals.mobileMoney, r.totals.takings)}%` : '–'} hint={r ? `${kwachaShort(r.totals.mobileMoney)} of takings` : ' '} />
+        <Kpi label="No-shows" value={r ? `${pct(r.totals.noShows, r.totals.noShows + r.totals.boarded)}%` : '–'} hint={r ? `${r.totals.noShows} passengers did not board` : ' '} />
+        <Kpi label="Refunds paid" value={r ? kwachaShort(r.totals.refundsPaid) : '–'} hint={r ? `${r.totals.cancelledTickets} tickets cancelled · ${r.totals.tripsCancelled} trips cancelled` : ' '} />
+      </KpiStrip>
 
       <Paper className="panel" radius="lg" p="lg">
         <Group justify="space-between" mb="md">

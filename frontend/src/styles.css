@@ -1769,3 +1769,30 @@ html:root[data-mantine-color-scheme='dark'] .c-counter { background: #77B5F8; }
 .attention a:hover { background: var(--band); }
 .attention .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .dot-bad { background: #D9480F; } .dot-warn { background: var(--amber); } .dot-info { background: var(--sky); }
+/* Release 1 screens built with the older heading: same size and weight as the v2 page header. */
+.ws-content .eyebrow { margin-bottom: 4px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.ws-content .page-title { font-size: clamp(22px, 2.2vw, 26px); font-weight: 800; letter-spacing: -.015em; line-height: 1.2; }
+.ws-content .queue-heading { margin-bottom: 20px; }
+
+/* Timetable and trips (look v2): a strip of days, crew slots with photos, day dots. */
+.daybar { align-items: stretch; }
+.daybar-day { font: inherit; cursor: pointer; min-width: 74px; padding: 6px 12px; border-radius: 8px; line-height: 1.25;
+  border: 1px solid var(--line); background: var(--paper); color: var(--ink); text-align: center;
+  transition: background-color .12s var(--ease), border-color .12s var(--ease); }
+.daybar-day:hover { border-color: color-mix(in srgb, var(--teal) 45%, var(--line)); }
+.daybar-day:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.daybar-day small { display: block; font-size: 10.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.daybar-day b { font-size: 14px; font-variant-numeric: tabular-nums; }
+.daybar-day[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+.daybar-day[aria-pressed="true"] small { color: #9FB0CC; }
+.daybar .mantine-TextInput-root { margin-left: auto; align-self: center; }
+.trip-time { font-size: 16px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.crew-slot { display: flex; align-items: center; gap: 8px; }
+.ws-table tr.is-cancelled td { opacity: .55; }
+.ws-table tr.group-row td { background: var(--band); font-size: 12.5px; font-weight: 700; color: var(--ink); padding-top: 8px; padding-bottom: 8px; }
+.ws-table tr.group-row svg { vertical-align: -2px; color: var(--muted); }
+.trips-table td { vertical-align: middle; }
+.daydots { display: inline-flex; gap: 3px; }
+.daydots span { width: 20px; height: 20px; border-radius: 5px; display: grid; place-items: center; font-size: 10.5px; font-weight: 700;
+  background: var(--surface-2); color: var(--muted); }
+.daydots span.on { background: var(--ok-tint); color: var(--ok); }

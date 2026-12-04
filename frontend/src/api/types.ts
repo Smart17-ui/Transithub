@@ -317,9 +317,26 @@ export type Timetable = {
 }
 export type TripSummary = {
   id: string; routeId: string; routeName: string; serviceDate: string; departureAt: string; status: 'SCHEDULED' | 'DEPARTED' | 'COMPLETED' | 'CANCELLED'
-  busTypeName: string; seatCount: number; busId: string | null; busRegistration: string | null; extra: boolean
+  arrivalAt: string; busTypeName: string; seatCount: number; busId: string | null; busRegistration: string | null
+  /** R4-1 */ driverId: string | null; driverName: string | null; extra: boolean
   cancelReason: string | null; version: number; ticketsSold: number
   /** R2-13: marked departed by TransitHub because the conductor didn't. */ departureRecordedBySystem: boolean
+  /** R4-2..R4-4: why a scheduled trip can't leave yet ("needs a driver", …); empty when it may leave. */ notReady: string[]
+  /** The crew: driver (above) and conductor, with phones */
+  driverPhone: string | null; conductorId: string | null; conductorName: string | null; conductorPhone: string | null
+}
+
+/** A staff member with the Conductor role, for a trip's crew. */
+export type Conductor = { id: string; name: string; phone: string | null; upcomingTrips: number }
+
+/** A company's driver (R4-1): a record of a person, not a sign-in. */
+export type Driver = {
+  id: string; employeeNumber: string; fullName: string; phone: string; licenceNumber: string; licenceClass: string
+  licenceExpiresOn: string; psvExpiresOn: string; active: boolean; upcomingTrips: number
+  /** "PSV permit expires on 10 Dec 2026" when either paper runs out within 30 days */ papersWarning: string | null; version: number
+}
+export type DriverDetails = {
+  fullName: string; phone: string; licenceNumber: string; licenceClass: string; licenceExpiresOn: string; psvExpiresOn: string
 }
 
 export type Fare = { fromPosition: number; toPosition: number; passengerType: 'ADULT' | 'CHILD'; amount: number; validFrom: string }
@@ -376,10 +393,13 @@ export type Overview = {
   paymentsUnresolved: number
   nextDepartures: {
     tripId: string; routeName: string; departureAt: string; busRegistration: string | null; driverName: string | null
-    sold: number; boarded: number; seats: number
+    conductorName: string | null
+    /** seats taken (a seat sold for two stretches counts once) */ sold: number; boarded: number; seats: number
   }[]
   lastSevenDays: { date: string; tickets: number; counterTickets: number; onlineTickets: number; takings: number | null }[]
   routesToday: { routeName: string; trips: number; sold: number; seats: number }[]
+  /** Yesterday up to the same time of day, for like-for-like changes */
+  yesterdaySoFar: { tickets: number; takings: number | null }
   /** Only for people who may see sales */
   channelsToday: {
     counterCashTickets: number; counterCash: number; counterMobileTickets: number; counterMobile: number
@@ -522,3 +542,6 @@ export type Profile = {
 }
 /** WS-3: the signed-in person's own settings. */
 export type MySettings = { hiddenCategories: string[]; emailAlerts: boolean; categories: string[] }
+
+/** Who has a crew photo, and when it last changed (Release 4 step 3). */
+export type PhotoStamp = { personId: string; updatedAt: string }

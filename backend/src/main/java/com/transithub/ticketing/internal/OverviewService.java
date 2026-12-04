@@ -30,9 +30,13 @@ class OverviewService {
 
     static final ZoneId ZAMBIA = ZoneId.of("Africa/Lusaka");
 
-    /** {@code boarded} > 0 means the conductor has started boarding. */
+    /** {@code sold} counts seats (a seat sold for two stretches is one); {@code boarded} > 0: boarding has started. */
     record Departure(UUID tripId, String routeName, Instant departureAt, @Nullable String busRegistration,
-                     @Nullable String driverName, int sold, int boarded, int seats) {
+                     @Nullable String driverName, @Nullable String conductorName, int sold, int boarded, int seats) {
+    }
+
+    /** Yesterday up to the same time of day, so today's figures compare like with like. */
+    record SoFar(int tickets, @Nullable BigDecimal takings) {
     }
 
     record Day(LocalDate date, int tickets, int counterTickets, int onlineTickets, @Nullable BigDecimal takings) {
@@ -54,7 +58,7 @@ class OverviewService {
                     int shiftsOverdue, int departuresNotRecorded,
                     int tripsWithoutBus, int tripsWithoutDriver, int driversPapersExpiring, int paymentsUnresolved,
                     List<Departure> nextDepartures, List<Day> lastSevenDays, List<RouteLoad> routesToday,
-                    @Nullable Channels channelsToday) {
+                    @Nullable Channels channelsToday, SoFar yesterdaySoFar) {
     }
 
     /** How far ahead a trip with no bus or driver is flagged, and a driver's papers counted as running out. */
@@ -90,7 +94,7 @@ class OverviewService {
                        count(*) FILTER (WHERE t.status IN ('DEPARTED', 'COMPLETED')) AS departed,
                        count(*) FILTER (WHERE t.status = 'CANCELLED') AS cancelled,
                        coalesce(sum(bt.seat_count) FILTER (WHERE t.status <> 'CANCELLED'), 0) AS seats,
-                       coalesce(sum((SELECT count(*) FROM ticket k WHERE k.trip_id = t.id AND k.status IN ('ISSUED', 'BOARDED', 'NO_SHOW')))
+                       coalesce(sum((SELECT count(DISTINCT k.seat_number) FROM ticket k WHERE k.trip_id = t.id AND k.status IN ('ISSUED', 'BOARDED', 'NO_SHOW')))
                                 FILTER (WHERE t.status <> 'CANCELLED'), 0) AS sold
                   FROM trip t JOIN bus_type bt ON bt.id = t.bus_type_id
                  WHERE t.service_date = :today
@@ -107,6 +111,14 @@ class OverviewService {
                   FROM ticket WHERE sold_at >= :from AND sold_at < :to AND payment_method <> 'MOVED'
                 """).param("from", dayStart).param("to", dayEnd)
                 .query((rs, n) -> new Sales(rs.getInt("tickets"), rs.getLong("cash"), rs.getLong("mobile"))).single();
+
+        Timestamp yesterdayStart = Timestamp.from(today.minusDays(1).atStartOfDay(ZAMBIA).toInstant());
+        Timestamp yesterdayNow = Timestamp.from(clock.instant().minus(java.time.Duration.ofDays(1)));
+        SoFar yesterday = jdbc.sql("""
+                SELECT count(*) AS tickets, coalesce(sum(price_ngwee), 0) AS takings
+                  FROM ticket WHERE sold_at >= :from AND sold_at < :to AND payment_method <> 'MOVED'
+                """).param("from", yesterdayStart).param("to", yesterdayNow)
+                .query((rs, n) -> new SoFar(rs.getInt("tickets"), money ? Kwacha.of(rs.getLong("takings")) : null)).single();
 
         int toApprove = count("SELECT count(*) FROM refund WHERE status = 'REQUESTED'");
         int toPay = count("SELECT count(*) FROM refund WHERE status = 'APPROVED'");
@@ -136,18 +148,21 @@ class OverviewService {
                 """);
 
         List<Departure> next = jdbc.sql("""
-                SELECT t.id, r.name, t.departure_at, b.registration_number, d.full_name AS driver_name, bt.seat_count,
-                       (SELECT count(*) FROM ticket k WHERE k.trip_id = t.id AND k.status IN ('ISSUED', 'BOARDED')) AS sold,
+                SELECT t.id, r.name, t.departure_at, b.registration_number, d.full_name AS driver_name,
+                       cu.display_name AS conductor_name, bt.seat_count,
+                       (SELECT count(DISTINCT k.seat_number) FROM ticket k WHERE k.trip_id = t.id AND k.status IN ('ISSUED', 'BOARDED')) AS sold,
                        (SELECT count(*) FROM ticket k WHERE k.trip_id = t.id AND k.status = 'BOARDED') AS boarded
                   FROM trip t JOIN route r ON r.id = t.route_id JOIN bus_type bt ON bt.id = t.bus_type_id
                   LEFT JOIN bus b ON b.id = t.bus_id
                   LEFT JOIN driver d ON d.id = t.driver_id
+                  LEFT JOIN user_account cu ON cu.id = t.conductor_id
                  WHERE t.status = 'SCHEDULED' AND t.departure_at > :now
                  ORDER BY t.departure_at LIMIT 6
                 """).param("now", now)
                 .query((rs, n) -> new Departure(rs.getObject("id", UUID.class), rs.getString("name"),
                         rs.getTimestamp("departure_at").toInstant(), rs.getString("registration_number"),
-                        rs.getString("driver_name"), rs.getInt("sold"), rs.getInt("boarded"), rs.getInt("seat_count")))
+                        rs.getString("driver_name"), rs.getString("conductor_name"), rs.getInt("sold"), rs.getInt("boarded"),
+                        rs.getInt("seat_count")))
                 .list();
 
         List<Day> week = jdbc.sql("""
@@ -167,7 +182,7 @@ class OverviewService {
 
         List<RouteLoad> routes = jdbc.sql("""
                 SELECT r.name, count(*) AS trips, coalesce(sum(bt.seat_count), 0) AS seats,
-                       coalesce(sum((SELECT count(*) FROM ticket k WHERE k.trip_id = t.id AND k.status IN ('ISSUED', 'BOARDED', 'NO_SHOW'))), 0) AS sold
+                       coalesce(sum((SELECT count(DISTINCT k.seat_number) FROM ticket k WHERE k.trip_id = t.id AND k.status IN ('ISSUED', 'BOARDED', 'NO_SHOW'))), 0) AS sold
                   FROM trip t JOIN route r ON r.id = t.route_id JOIN bus_type bt ON bt.id = t.bus_type_id
                  WHERE t.service_date = :today AND t.status <> 'CANCELLED'
                  GROUP BY r.name ORDER BY r.name
@@ -193,7 +208,7 @@ class OverviewService {
         return new Overview(today, company.name(), company.code(), trips.total(), trips.departed(), trips.cancelled(),
                 trips.sold(), trips.seats(), sales.tickets(), money ? Kwacha.of(sales.cash()) : null,
                 money ? Kwacha.of(sales.mobile()) : null, toApprove, toPay, cashUps, open, toResolve, overdue, notRecorded,
-                withoutBus, withoutDriver, papers, unresolved, next, week, routes, channels);
+                withoutBus, withoutDriver, papers, unresolved, next, week, routes, channels, yesterday);
     }
 
     private int count(String sql) {

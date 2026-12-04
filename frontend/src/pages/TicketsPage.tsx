@@ -3,9 +3,11 @@ import { Anchor, Badge, Button, Group, Paper, Select, SegmentedControl, Stack, T
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { IconDownload, IconReceipt, IconSearch } from '@tabler/icons-react'
+import { LIVE } from '../lib/live'
 import { api } from '../api/client'
 import { ApiError, useMe } from '../components/common'
 import { PageHeader } from '../components/PageHeader'
+import { Kpi, KpiStrip } from '../components/Panels'
 import { kwacha, timeOf, zambiaToday } from '../lib/ticketing'
 import { toCsv } from '../lib/reports'
 
@@ -37,6 +39,7 @@ export function TicketsPage({ token }: { token: string }) {
   const tickets = useQuery({
     queryKey: ['tickets', from, today, status],
     queryFn: () => api.searchTickets(token, { from, to: today, status: status ?? undefined }),
+    ...LIVE,
   })
   const all = tickets.data ?? []
   const agents = useMemo(() => [...new Map(all.filter((t) => t.soldById).map((t) => [t.soldById!, t.soldBy])).entries()], [all])
@@ -45,7 +48,12 @@ export function TicketsPage({ token }: { token: string }) {
   const shown = all.filter((t) => (!agent || t.soldById === agent) && (!office || t.officeId === office)
     && (!needle || t.reference.toLowerCase().includes(needle) || t.passengerName.toLowerCase().replace(/\s/g, '').includes(needle)
         || (t.passengerPhone ?? '').replace(/\s/g, '').includes(needle)))
-  const takings = shown.filter((t) => t.paymentMethod !== 'MOVED').reduce((sum, t) => sum + t.price, 0)
+  const paid = shown.filter((t) => t.paymentMethod !== 'MOVED')
+  const takings = paid.reduce((sum, t) => sum + t.price, 0)
+  const cash = paid.filter((t) => t.paymentMethod === 'CASH').reduce((sum, t) => sum + t.price, 0)
+  const travelled = shown.filter((t) => t.status === 'BOARDED').length
+  const noShows = shown.filter((t) => t.status === 'NO_SHOW').length
+  const cancelled = shown.filter((t) => t.status === 'CANCELLED').length
 
   const exportCsv = () => {
     const blob = new Blob([toCsv([['Sold', 'Ticket', 'Passenger', 'Phone', 'From', 'To', 'Departs', 'Seat', 'Price (ZMW)', 'Payment', 'Reference', 'Sold by', 'Office', 'Status'],
@@ -61,6 +69,13 @@ export function TicketsPage({ token }: { token: string }) {
         description={everyone ? 'Every ticket, who sold it, at which office, how it was paid and whether the passenger travelled.'
           : 'The tickets you have sold. Open one to reprint it or cancel it for a passenger.'}
         actions={<SegmentedControl value={period} onChange={setPeriod} data={[{ value: '1', label: 'Today' }, { value: '7', label: '7 days' }, { value: '30', label: '30 days' }]} />} />
+
+      <KpiStrip label="Totals for the tickets shown">
+        <Kpi label="Tickets" value={tickets.data ? shown.length : '–'} hint={period === '1' ? 'Sold today' : `Sold in the last ${period} days`} />
+        <Kpi label="Takings" value={tickets.data ? kwacha(takings) : '–'} hint={`Cash ${kwacha(cash)} · Mobile money ${kwacha(takings - cash)}`} />
+        <Kpi label="Travelled" value={tickets.data ? travelled : '–'} hint={`${noShows} no-show${noShows === 1 ? '' : 's'}`} />
+        <Kpi label="Cancelled" value={tickets.data ? cancelled : '–'} warn={cancelled > 0} hint="Refund asked for or paid" />
+      </KpiStrip>
 
       <Paper className="panel" radius="lg" p="md">
         <Group gap="sm" wrap="wrap" align="flex-end">

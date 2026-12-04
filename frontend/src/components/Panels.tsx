@@ -52,7 +52,7 @@ export function KpiStrip({ children, label = 'Key figures' }: { children: ReactN
 
 /** Change from one number to another, as "▲ 6%" (or "▲ 3" when the base is too small for a percentage). */
 export function change(now: number, before: number, unit: '%' | 'count' = '%'): Delta | null {
-  if (now === before) return { text: 'same as yesterday', dir: 'flat' }
+  if (now === before) return { text: 'same as this time yesterday', dir: 'flat' }
   const dir = now > before ? 'up' : 'down'
   const arrow = dir === 'up' ? '▲' : '▼'
   if (unit === 'count' || before === 0) return { text: `${arrow} ${Math.abs(now - before)}`, dir }

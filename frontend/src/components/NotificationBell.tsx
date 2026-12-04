@@ -2,6 +2,7 @@ import { ActionIcon, Anchor, Divider, Group, Indicator, Popover, Stack, Text } f
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { IconBell, IconChevronRight } from '@tabler/icons-react'
+import { LIVE } from '../lib/live'
 import { api } from '../api/client'
 import { useState } from 'react'
 import { useMe } from './common'
@@ -18,7 +19,7 @@ export function NotificationBell({ token }: { token: string }) {
   // The activity feed is the audit trail: TransitHub's auditors and a company's managers only.
   const activity = can('audit.view') || can('sales.view')
   const feed = useQuery({ queryKey: ['activity', 8], queryFn: () => api.activity(token, 8), enabled: activity, refetchInterval: 30_000 })
-  const overview = useQuery({ queryKey: ['overview'], queryFn: () => api.overview(token), enabled: company, refetchInterval: 60_000 })
+  const overview = useQuery({ queryKey: ['overview'], queryFn: () => api.overview(token), enabled: company, ...LIVE })
   const { readAll } = useNotificationActions(token)
   const [opened, setOpened] = useState(false)
   if (!staff) return null

@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { Alert, Badge, Button, Group, Modal, NumberInput, Paper, Stack, Table, Text, Textarea } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { PageHeader } from '../components/PageHeader'
+import { Kpi, KpiStrip } from '../components/Panels'
 import { IconShieldCheck } from '@tabler/icons-react'
+import { LIVE } from '../lib/live'
 import { api } from '../api/client'
 import type { ShiftReview } from '../api/types'
 import { ApiError, useMe } from '../components/common'
@@ -21,6 +23,7 @@ export function SupervisorPage({ token }: { token: string }) {
     <Stack gap="lg">
       <PageHeader icon={IconShieldCheck} section="Ticket office" title="Refunds and cash-ups"
         description="Approve refunds your agents ask for, and check each agent’s cash when they close their shift. Never your own." />
+      <Waiting token={token} />
       {can('shift.confirm') && <OverdueShifts token={token} />}
       {can('refund.approve') && <Refunds token={token} myName={me?.displayName ?? null} />}
       {(can('shift.confirm') || admin) && <CashUps token={token} onlyOnBehalf={!can('shift.confirm')} />}
@@ -28,9 +31,24 @@ export function SupervisorPage({ token }: { token: string }) {
   )
 }
 
+/** What is waiting on this desk, from the company overview. */
+function Waiting({ token }: { token: string }) {
+  const overview = useQuery({ queryKey: ['overview'], queryFn: () => api.overview(token), ...LIVE })
+  const o = overview.data
+  return (
+    <KpiStrip label="Waiting">
+      <Kpi label="Refunds to approve" value={o?.refundsToApprove ?? '–'} warn={!!o && o.refundsToApprove > 0} hint="Asked for by agents" />
+      <Kpi label="Refunds to pay" value={o?.refundsToPay ?? '–'} hint="Approved, paid at the counter" />
+      <Kpi label="Cash-ups to check" value={o?.cashUpsToCheck ?? '–'} warn={!!o && o.cashUpsToCheck > 0} hint={`${o?.shiftsOpen ?? 0} shift${o?.shiftsOpen === 1 ? '' : 's'} open now`} />
+      <Kpi label="Online payments to check" value={o?.paymentsUnresolved ?? '–'} warn={!!o && o.paymentsUnresolved > 0}
+        hint="No final answer from the provider: check your mobile-money statement" />
+    </KpiStrip>
+  )
+}
+
 function Refunds({ token, myName }: { token: string; myName: string | null }) {
   const qc = useQueryClient()
-  const refunds = useQuery({ queryKey: ['refunds', 'REQUESTED'], queryFn: () => api.refunds(token, 'REQUESTED') })
+  const refunds = useQuery({ queryKey: ['refunds', 'REQUESTED'], queryFn: () => api.refunds(token, 'REQUESTED'), ...LIVE })
   const [notes, setNotes] = useState<Record<string, string>>({})
   const decide = useMutation({
     mutationFn: ({ id, version, approve }: { id: string; version: number; approve: boolean }) => api.decideRefund(token, id, version, approve, notes[id] ?? null),
@@ -71,7 +89,7 @@ function Refunds({ token, myName }: { token: string; myName: string | null }) {
 /** R2-14: shifts still open after 12 hours; a supervisor can close one for an absent agent. */
 function OverdueShifts({ token }: { token: string }) {
   const qc = useQueryClient()
-  const overdue = useQuery({ queryKey: ['shifts', 'OVERDUE'], queryFn: () => api.shifts(token, 'OVERDUE') })
+  const overdue = useQuery({ queryKey: ['shifts', 'OVERDUE'], queryFn: () => api.shifts(token, 'OVERDUE'), ...LIVE })
   const [closing, setClosing] = useState<ShiftReview | null>(null)
   const [cash, setCash] = useState<number | ''>('')
   const [reason, setReason] = useState('')

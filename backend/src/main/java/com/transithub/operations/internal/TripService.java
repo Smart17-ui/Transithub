@@ -26,7 +26,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.transithub.identity.Authorization;
+import com.transithub.identity.CompanyContact;
 import com.transithub.identity.Permission;
+import com.transithub.identity.Role;
+import com.transithub.identity.StaffDirectory;
 import com.transithub.operations.TripTickets;
 import com.transithub.shared.audit.AuditRecorder;
 import com.transithub.shared.id.UuidV7;
@@ -42,6 +45,8 @@ import com.transithub.shared.id.UuidV7;
  *   <li>A bus can be assigned to a trip; its layout must still have every sold seat (A5).</li>
  *   <li>A trip leaves only with a bus and a driver (R4-2); neither can be on two trips at once
  *       (R4-3), and a driver's licence and PSV permit must cover the trip (R4-4).</li>
+ *   <li>A conductor (a staff member with the Conductor role) may be put on a trip; with the
+ *       driver that is the trip's crew. Optional, and never on two trips at once either.</li>
  *   <li>Cancelling a trip tells ticketing, which notifies the passengers (R2-12).</li>
  * </ul>
  */
@@ -67,12 +72,13 @@ class TripService {
                        Instant arrivalAt, String status, String busTypeName, int seatCount, @Nullable UUID busId,
                        @Nullable String busRegistration, @Nullable UUID driverId, @Nullable String driverName,
                        boolean extra, @Nullable String cancelReason, long version, int ticketsSold,
-                       boolean departureRecordedBySystem, List<String> notReady) {
+                       boolean departureRecordedBySystem, List<String> notReady, @Nullable String driverPhone,
+                       @Nullable UUID conductorId, @Nullable String conductorName, @Nullable String conductorPhone) {
 
         TripSummary withTicketsSold(int sold) {
             return new TripSummary(id, routeId, routeName, serviceDate, departureAt, arrivalAt, status, busTypeName,
                     seatCount, busId, busRegistration, driverId, driverName, extra, cancelReason, version, sold,
-                    departureRecordedBySystem, notReady);
+                    departureRecordedBySystem, notReady, driverPhone, conductorId, conductorName, conductorPhone);
         }
     }
 
@@ -84,9 +90,11 @@ class TripService {
     private final AuditRecorder audit;
     private final Clock clock;
     private final List<TripTickets> tickets;
+    private final StaffDirectory staff;
 
     TripService(JdbcClient jdbc, Authorization authorization, AuditRecorder audit, Clock clock,
-                List<TripTickets> tickets) {
+                List<TripTickets> tickets, StaffDirectory staff) {
+        this.staff = staff;
         this.jdbc = jdbc;
         this.authorization = authorization;
         this.audit = audit;
@@ -209,11 +217,13 @@ class TripService {
                 SELECT t.id, t.route_id, r.name AS route_name, t.service_date, t.departure_at, t.status,
                        bt.name AS type_name, bt.seat_count, t.bus_id, b.registration_number, b.active AS bus_active,
                        t.driver_id, d.full_name AS driver_name, d.active AS driver_active, d.licence_expires_on,
-                       d.psv_expires_on, t.timetable_id, t.cancel_reason, t.version, t.departure_recorded_by_system,
+                       d.psv_expires_on, d.phone AS driver_phone, t.conductor_id, cu.display_name AS conductor_name,
+                       cu.phone AS conductor_phone, t.timetable_id, t.cancel_reason, t.version, t.departure_recorded_by_system,
                        (SELECT max(rs.minutes_from_start) FROM route_stop rs WHERE rs.route_id = t.route_id) AS minutes
                   FROM trip t JOIN route r ON r.id = t.route_id JOIN bus_type bt ON bt.id = t.bus_type_id
                   LEFT JOIN bus b ON b.id = t.bus_id
                   LEFT JOIN driver d ON d.id = t.driver_id
+                  LEFT JOIN user_account cu ON cu.id = t.conductor_id
                  WHERE t.service_date BETWEEN :from AND :to
                    AND (CAST(:route AS UUID) IS NULL OR t.route_id = :route)
                  ORDER BY t.departure_at, lower(r.name)
@@ -236,7 +246,9 @@ class TripService {
                             arrivalAt, status, rs.getString("type_name"), rs.getInt("seat_count"), busId,
                             rs.getString("registration_number"), driverId, rs.getString("driver_name"),
                             rs.getObject("timetable_id") == null, rs.getString("cancel_reason"), rs.getLong("version"), 0,
-                            rs.getBoolean("departure_recorded_by_system"), notReady);
+                            rs.getBoolean("departure_recorded_by_system"), notReady, rs.getString("driver_phone"),
+                            rs.getObject("conductor_id", UUID.class), rs.getString("conductor_name"),
+                            rs.getString("conductor_phone"));
                 })
                 .list();
         java.util.Map<UUID, Integer> sold = new java.util.HashMap<>();
@@ -339,6 +351,50 @@ class TripService {
         requireUpdated(updated);
         audit.record("trip.driver-assigned", "Trip", tripId, companyId, null, Map.of("driver", driver.name()));
         return trip(tripId);
+    }
+
+    /**
+     * Who works the trip with the driver: a conductor, that is a staff member who currently holds
+     * the Conductor role in this company, and who isn't on another trip on the road at the same
+     * time (with {@value #TURNAROUND_MINUTES} minutes to turn round).
+     */
+    TripSummary assignConductor(UUID tripId, long version, UUID conductorId) {
+        UUID companyId = authorization.requireInCompany(Permission.TRIP_MANAGE);
+        lockTrip(tripId);
+        TripSummary trip = trip(tripId);
+        requireScheduled(trip);
+        CompanyContact conductor = staff.companyMemberWithRole(conductorId, companyId, Role.CONDUCTOR)
+                .orElseThrow(() -> new NetworkService.NetworkRuleException(
+                        "This person is not one of your conductors. Give them the Conductor role under Your staff first."));
+        // Held until commit, as for drivers (R4-3): a second manager putting this conductor on another trip waits.
+        jdbc.sql("SELECT pg_advisory_xact_lock(hashtext(:key))").param("key", "conductor:" + conductorId)
+                .query((rs, n) -> 1).single();
+        clash("conductor_id", conductorId, trip).ifPresent(other -> {
+            throw new NetworkService.NetworkRuleException(conductor.displayName() + " is working " + other + ".");
+        });
+        int updated = jdbc.sql("""
+                UPDATE trip SET conductor_id = :conductor, updated_at = :now, version = version + 1
+                 WHERE id = :id AND version = :version
+                """)
+                .param("conductor", conductorId).param("now", now()).param("id", tripId).param("version", version).update();
+        requireUpdated(updated);
+        audit.record("trip.conductor-assigned", "Trip", tripId, companyId, null, Map.of("conductor", conductor.displayName()));
+        return trip(tripId);
+    }
+
+    /** The company's conductors, with how many trips to come each is on, for choosing a trip's crew. */
+    @Transactional(readOnly = true)
+    List<Conductor> conductors() {
+        UUID companyId = authorization.requireInCompany(Permission.TRIP_MANAGE);
+        Map<UUID, Integer> upcoming = new java.util.HashMap<>();
+        jdbc.sql("SELECT conductor_id, count(*) AS n FROM trip WHERE status = 'SCHEDULED' AND conductor_id IS NOT NULL GROUP BY conductor_id")
+                .query((rs, n) -> upcoming.put(rs.getObject("conductor_id", UUID.class), rs.getInt("n"))).list();
+        return staff.companyMembersWithRole(companyId, Role.CONDUCTOR).stream()
+                .map(c -> new Conductor(c.id(), c.displayName(), c.phone(), upcoming.getOrDefault(c.id(), 0)))
+                .toList();
+    }
+
+    record Conductor(UUID id, String name, @Nullable String phone, int upcomingTrips) {
     }
 
     /** R2-12: the company cancels a trip; ticketing notifies its passengers in the same transaction. */

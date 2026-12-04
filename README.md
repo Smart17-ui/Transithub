@@ -55,23 +55,31 @@ The backend publishes its API contract as OpenAPI (`/v3/api-docs`), and the fron
 
 ## Demo data
 
-With the local stack running (Keycloak, Mailpit, the backend on 8081 with `OIDC_CLIENT_IDS=transithub-backoffice,transithub-dev-cli`, the frontend on 5173), one command builds a ready-to-show bus company:
+With the local stack running (Keycloak, Mailpit, the backend on 8081 with `OIDC_CLIENT_IDS=transithub-backoffice,transithub-dev-cli`, the frontend on 5173), one command builds three ready-to-show bus companies:
 
-```powershell
+```bat
+set DEMO_PASSWORD=choose-a-password
+set DB_PASSWORD=the-transithub_app-password
 python scripts\demo\seed_demo.py
 ```
 
-It creates **Mosi Express Coaches** through the real API (application, checks, approval), six staff, three routes (Lusaka to Livingstone, Chipata and Kitwe), five buses, four ticket offices, fares, a refund policy and a daily timetable; writes **14 days of sales history** (about 2,700 tickets, refunds and checked cash-ups); and makes today busy (sales, a refund waiting for approval, a cash-up to check, a cancelled trip with passengers to sort out). Running it again does nothing. Development only.
+| Company | Routes | Buses | Drivers |
+|---|---|---|---|
+| **Mosi Express Coaches** (`mosiexpress.example`) | Lusaka to Livingstone, Chipata and Kitwe | 5 | 6 |
+| **Copperbelt Swift Lines** (`copperswift.example`) | Lusaka to Chingola, Kitwe to Solwezi | 4 | 5 |
+| **Nsefu Star Coaches** (`nsefustar.example`) | Lusaka to Chipata and Mongu | 4 | 5 |
 
-| Sign in as | Role | Shows |
+Each company is created through the real API (application, checks, approval) with seven staff, offices, fares, a refund policy and a daily timetable. The script also writes **14 days of sales history** with each trip's crew, makes today busy (sales, a refund waiting for approval, a cash-up to check, a cancelled trip with passengers to sort out), puts a bus, a driver and a conductor on the trips still to leave today and tomorrow, and turns on online sales. Some drivers' papers run out soon, and one trip is left without a driver, so the warnings have something to show. Running it again adds only what is missing. Development only.
+
+| Sign in as (at each company's domain) | Role | Shows |
 |---|---|---|
-| `chileshe@mosiexpress.example` | Company Administrator | Overview, reports, staff |
-| `peter@mosiexpress.example` | Operations Manager | Routes, timetable, fares |
-| `joseph@mosiexpress.example`, `natasha@mosiexpress.example` | Ticket Agents | Counter |
-| `grace@mosiexpress.example` | Ticket Supervisor | Refunds and cash-ups |
-| `moses@mosiexpress.example` | Conductor | Boarding |
+| `chileshe@`, `bwalya@`, `thandiwe@` | Company Administrator | Overview, reports, staff |
+| `peter@`, `mutale@`, `agnes@` | Operations Manager | Routes, timetable, drivers, crews |
+| `joseph@` `natasha@`, `precious@` `kabwe@`, `memory@` `kelvin@` | Ticket Agents | Counter |
+| `grace@`, `esther@`, `ruth@` | Ticket Supervisor | Refunds and cash-ups |
+| `moses@` `abel@`, `gift@` `hope@`, `john@` `mary@` | Conductors | Boarding, crew |
 
-All demo accounts share one password: the one in `DEMO_PASSWORD` if you set it, otherwise a random one the script prints at the end.
+Every run sets all demo accounts to one password: `DEMO_PASSWORD` if you set it, otherwise a random one. The script prints it at the end with the full list of sign-ins. Never commit it.
 
 ## Documentation map
 

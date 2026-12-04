@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { Alert, Badge, Button, Group, Paper, Stack, Table, Text, TextInput, UnstyledButton } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { PageHeader } from '../components/PageHeader'
+import { Kpi, KpiStrip, Meter } from '../components/Panels'
 import { IconBus, IconUsers } from '@tabler/icons-react'
+import { LIVE } from '../lib/live'
 import { api } from '../api/client'
 import type { Ticket, TripSummary } from '../api/types'
 import { ApiError, useMe } from '../components/common'
@@ -19,9 +21,9 @@ const statusBadge: Record<string, { label: string; color: string }> = {
 }
 
 export function BoardingPage({ token }: { token: string }) {
-  const { can } = useMe(token)
+  const { can, me } = useMe(token)
   const [day, setDay] = useState(zambiaToday())
-  const trips = useQuery({ queryKey: ['trips', day], queryFn: () => api.trips(token, day, day) })
+  const trips = useQuery({ queryKey: ['trips', day], queryFn: () => api.trips(token, day, day), ...LIVE })
   const [trip, setTrip] = useState<TripSummary | null>(null)
   if (!can('boarding.manage') && !can('trip.manage')) return <Alert color="red">Boarding is for conductors.</Alert>
   return (
@@ -34,9 +36,13 @@ export function BoardingPage({ token }: { token: string }) {
           <TextInput type="date" size="xs" value={day} onChange={(e) => { if (e.currentTarget.value) { setDay(e.currentTarget.value); setTrip(null) } }} />
         </Group>
         <Group gap="xs">
-          {(trips.data ?? []).filter((t) => t.status !== 'CANCELLED').map((t) => (
+          {(trips.data ?? []).filter((t) => t.status !== 'CANCELLED')
+            // The conductor's own trips first.
+            .sort((a, b) => Number(b.conductorId === me?.userId) - Number(a.conductorId === me?.userId))
+            .map((t) => (
             <UnstyledButton key={t.id} onClick={() => setTrip(t)} className={`trip-pick${trip?.id === t.id ? ' trip-pick-active' : ''}`} style={{ width: 'auto' }}>
               <Text fw={700}>{timeOf(t.departureAt)} <Text span size="xs" c="dimmed">{t.routeName}</Text></Text>
+              {t.conductorId && t.conductorId === me?.userId && <Badge size="xs" variant="light" color="teal">Your trip</Badge>}
             </UnstyledButton>
           ))}
           {trips.data?.length === 0 && <Text size="sm" c="dimmed">No trips on this day.</Text>}
@@ -50,7 +56,7 @@ export function BoardingPage({ token }: { token: string }) {
 
 function Manifest({ token, trip, onDeparted }: { token: string; trip: TripSummary; onDeparted: () => void }) {
   const qc = useQueryClient()
-  const tickets = useQuery({ queryKey: ['trip-tickets', trip.id], queryFn: () => api.tripTickets(token, trip.id), refetchInterval: 20_000 })
+  const tickets = useQuery({ queryKey: ['trip-tickets', trip.id], queryFn: () => api.tripTickets(token, trip.id), ...LIVE })
   const [search, setSearch] = useState('')
   const board = useMutation({ mutationFn: (t: Ticket) => api.board(token, t.id), onSuccess: () => qc.invalidateQueries({ queryKey: ['trip-tickets', trip.id] }) })
   const depart = useMutation({ mutationFn: () => api.departTrip(token, trip.id), onSuccess: () => { qc.invalidateQueries({ queryKey: ['trip-tickets', trip.id] }); onDeparted() } })
@@ -59,19 +65,33 @@ function Manifest({ token, trip, onDeparted }: { token: string; trip: TripSummar
     || String(t.seatNumber) === search.trim() || t.passengerName.toLowerCase().includes(search.trim().toLowerCase()))
   const onBoard = live.filter((t) => t.status === 'BOARDED').length
   const expected = live.filter((t) => t.status === 'ISSUED' || t.status === 'BOARDED').length
+  const noShows = live.filter((t) => t.status === 'NO_SHOW').length
+  // A seat sold for two stretches of the journey is one seat (segment selling).
+  const seatsTaken = new Set(live.filter((t) => t.status !== 'CANCELLED').map((t) => t.seatNumber)).size
+  const blocked = trip.status === 'SCHEDULED' && trip.notReady.length > 0
   return (
+    <Stack gap="lg">
+    <KpiStrip label="This trip">
+      <Kpi label="On board" value={tickets.data ? onBoard : '–'} hint={`of ${expected} passenger${expected === 1 ? '' : 's'}`} />
+      <Kpi label="Still to come" value={tickets.data ? expected - onBoard : '–'} warn={trip.status === 'SCHEDULED' && expected - onBoard > 0 && new Date(trip.departureAt) <= new Date()} hint={`${noShows} no-show${noShows === 1 ? '' : 's'}`} />
+      <Kpi label="Seats free" value={tickets.data ? Math.max(0, trip.seatCount - seatsTaken) : '–'} hint={`${seatsTaken} of ${trip.seatCount} seats taken`} />
+    </KpiStrip>
     <Paper className="panel" radius="lg" p="lg">
       <Group justify="space-between" mb="sm" wrap="wrap">
         <div>
           <Text fw={800} size="lg">{timeOf(trip.departureAt)} {trip.routeName}</Text>
-          <Text size="sm" c="dimmed">{trip.busRegistration ? `Bus ${trip.busRegistration}` : trip.busTypeName} · {new Date(trip.departureAt).toLocaleDateString('en-GB', { timeZone: 'Africa/Lusaka' })}</Text>
+          <Text size="sm" c="dimmed">{trip.busRegistration ? `Bus ${trip.busRegistration}` : trip.busTypeName} · {trip.driverName ? `Driver ${trip.driverName}` : 'No driver yet'} · {trip.conductorName ? `Conductor ${trip.conductorName}` : 'No conductor'} · {new Date(trip.departureAt).toLocaleDateString('en-GB', { timeZone: 'Africa/Lusaka' })}</Text>
         </div>
-        <Text fw={700}>{onBoard} of {expected} on board</Text>
+        <Group gap={10} wrap="nowrap" w={220}>
+          <Meter value={onBoard} max={Math.max(1, expected)} large label={`${onBoard} of ${expected} on board`} />
+          <Text size="sm" fw={700} className="num">{onBoard}/{expected}</Text>
+        </Group>
       </Group>
+      {blocked && <Alert color="orange" variant="light" mb="sm">This trip can’t leave yet: {trip.notReady.join(', ')}. Ask your operations manager to put it right.</Alert>}
       <Group className="no-print" mb="sm" wrap="wrap">
         <TextInput placeholder="Ticket number, seat or name" value={search} onChange={(e) => setSearch(e.currentTarget.value)} w={280} />
         <Button variant="default" radius="xl" onClick={() => window.print()}>Print passenger list</Button>
-        {trip.status === 'SCHEDULED' && <Button color="orange" radius="xl" loading={depart.isPending} onClick={() => depart.mutate()}>Bus has left</Button>}
+        {trip.status === 'SCHEDULED' && <Button color="orange" radius="xl" disabled={blocked} loading={depart.isPending} onClick={() => depart.mutate()}>Bus has left</Button>}
       </Group>
       {(board.error ?? depart.error) && <ApiError error={(board.error ?? depart.error)!} />}
       <Table verticalSpacing="xs">
@@ -93,5 +113,6 @@ function Manifest({ token, trip, onDeparted }: { token: string; trip: TripSummar
       </Table>
       {live.length === 0 && <Text c="dimmed" size="sm">No tickets sold for this trip yet.</Text>}
     </Paper>
+    </Stack>
   )
 }

@@ -31,6 +31,8 @@ import { ManageBookingPage } from './pages/ManageBookingPage'
 import { ProfilePage, SettingsPage } from './pages/AccountPages'
 import { NetworkPage } from './pages/NetworkPage'
 import { TripsPage } from './pages/TripsPage'
+import { DriversPage } from './pages/DriversPage'
+import { CrewPage } from './pages/CrewPage'
 import { ReportsPage } from './pages/ReportsPage'
 import { TicketsPage } from './pages/TicketsPage'
 import { NotificationsPage } from './pages/NotificationsPage'
@@ -138,6 +140,8 @@ function App() {
             <Route path="/profile" element={signedIn(user && <ProfilePage token={user.access_token} />)} />
             <Route path="/settings" element={signedIn(user && <SettingsPage token={user.access_token} onSignOut={signOut} />)} />
             <Route path="/trips" element={signedIn(user && <TripsPage token={user.access_token} />)} />
+            <Route path="/drivers" element={signedIn(user && <DriversPage token={user.access_token} />)} />
+            <Route path="/crew" element={signedIn(user && <CrewPage token={user.access_token} />)} />
             <Route path="/network" element={signedIn(user && <NetworkPage token={user.access_token} />)} />
             <Route path="/company/staff" element={signedIn(user && <CompanyStaffPage token={user.access_token} />)} />
             <Route path="/online-sales" element={signedIn(user && <OnlineSalesPage token={user.access_token} />)} />
@@ -213,7 +217,7 @@ function workspaceTitle(pathname: string): string | undefined {
   if (pathname.startsWith('/application/')) return 'My application'
   return ({
     '/': 'Overview', '/enquiries': 'Enquiries', '/records': 'Company records', '/staff': 'TransitHub staff',
-    '/company/staff': 'Your staff', '/network': 'Routes and buses', '/trips': 'Timetable and trips', '/counter': 'Counter',
+    '/company/staff': 'Your staff', '/network': 'Routes and buses', '/trips': 'Timetable and trips', '/drivers': 'Drivers and conductors', '/crew': 'Crew', '/counter': 'Counter',
     '/fares': 'Fares and refunds', '/boarding': 'Boarding', '/supervisor': 'Refunds and cash-ups', '/sync': 'Offline sync',
     '/invitation': 'Your invitation', '/tickets': 'Tickets sold', '/reports': 'Reports', '/notifications': 'Notifications',
     '/online-sales': 'Online sales', '/payout-accounts': 'Payout accounts', '/commission-rates': 'Commission rates',

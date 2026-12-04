@@ -6,7 +6,7 @@ import { Link, NavLink as RouterNavLink, useLocation } from 'react-router'
 import {
   IconBuildingCommunity, IconBus, IconCalendarTime, IconChevronDown, IconCloudUpload, IconCoin, IconFileText, IconInbox,
   IconLayoutDashboard, IconLogout, IconMessages, IconMoon, IconRoute, IconShieldCheck, IconSun, IconTicket, IconUsers,
-  IconUsersGroup, IconChartBar, IconBell, IconReceipt, IconWorldWww, IconBuildingBank, IconPercentage, IconUser, IconSettings, type Icon,
+  IconUsersGroup, IconSteeringWheel, IconChartBar, IconBell, IconReceipt, IconWorldWww, IconBuildingBank, IconPercentage, IconUser, IconSettings, type Icon,
 } from '@tabler/icons-react'
 import { api } from '../api/client'
 import { Logo } from '../brand/Logo'
@@ -39,6 +39,8 @@ export function useWorkspaceNav(token: string): Group[] {
     { title: 'Operations', items: [
       { to: '/trips', label: 'Timetable and trips', icon: IconCalendarTime, show: company },
       { to: '/network', label: 'Routes and buses', icon: IconRoute, show: company },
+      { to: '/crew', label: 'Crew', icon: IconUsers, show: company },
+      { to: '/drivers', label: 'Drivers and conductors', icon: IconSteeringWheel, show: can('trip.manage') },
       { to: '/fares', label: 'Fares and refunds', icon: IconCoin, show: can('fare.manage') || can('sales.view') },
     ] },
     { title: 'Insights', items: [

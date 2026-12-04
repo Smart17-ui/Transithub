@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -67,6 +68,30 @@ public class StaffDirectory {
                 """)
                 .param("c", companyId).param("roles", roleCodes)
                 .query(UUID.class).list();
+    }
+
+    /**
+     * Active members of the company who currently hold the role, by name, with their own
+     * phone; for example the conductors a manager can put on a trip. Read in the company's scope.
+     */
+    public List<CompanyContact> companyMembersWithRole(UUID companyId, Role role) {
+        return jdbc.sql("""
+                SELECT DISTINCT u.id, u.display_name, u.phone
+                  FROM user_account u
+                  JOIN role_assignment ra ON ra.user_id = u.id
+                 WHERE u.status = 'ACTIVE' AND ra.company_id = :c AND ra.role_code = :role AND ra.revoked_at IS NULL
+                   AND ra.valid_from <= now() AND (ra.valid_until IS NULL OR ra.valid_until > now())
+                 ORDER BY u.display_name, u.id
+                """)
+                .param("c", companyId).param("role", role.name())
+                .query((rs, row) -> new CompanyContact(rs.getObject("id", UUID.class), rs.getString("display_name"),
+                        rs.getString("phone")))
+                .list();
+    }
+
+    /** The user, if they are active and currently hold the role in the company. */
+    public Optional<CompanyContact> companyMemberWithRole(UUID userId, UUID companyId, Role role) {
+        return companyMembersWithRole(companyId, role).stream().filter(c -> c.id().equals(userId)).findFirst();
     }
 
     /**

@@ -78,6 +78,20 @@ class DriverController {
         return trips.assignDriver(id, r.version(), r.driverId());
     }
 
+    record ConductorAssignment(@NotNull Long version, @NotNull UUID conductorId) {
+    }
+
+    /** The company's conductors, to choose a trip's crew. */
+    @GetMapping("/api/v1/conductors")
+    List<TripService.Conductor> conductors() {
+        return trips.conductors();
+    }
+
+    @PostMapping("/api/v1/trips/{id}/conductor")
+    TripService.TripSummary assignConductor(@PathVariable UUID id, @Valid @RequestBody ConductorAssignment r) {
+        return trips.assignConductor(id, r.version(), r.conductorId());
+    }
+
     @ExceptionHandler(NetworkService.NetworkRuleException.class)
     ProblemDetail rule(NetworkService.NetworkRuleException e) {
         return ProblemCodes.problem(HttpStatus.UNPROCESSABLE_CONTENT, "Not allowed", e.getMessage(),

@@ -99,7 +99,7 @@ class ReportService {
                        coalesce(sum(s.boarded), 0) AS boarded, coalesce(sum(s.no_show), 0) AS no_show
                   FROM trip t JOIN bus_type bt ON bt.id = t.bus_type_id
                   LEFT JOIN LATERAL (
-                       SELECT count(*) FILTER (WHERE k.status IN ('ISSUED', 'BOARDED', 'NO_SHOW')) AS sold,
+                       SELECT count(DISTINCT k.seat_number) FILTER (WHERE k.status IN ('ISSUED', 'BOARDED', 'NO_SHOW')) AS sold,
                               count(*) FILTER (WHERE k.status = 'BOARDED') AS boarded,
                               count(*) FILTER (WHERE k.status = 'NO_SHOW') AS no_show
                          FROM ticket k WHERE k.trip_id = t.id) s ON true
@@ -136,7 +136,7 @@ class ReportService {
                            coalesce(sum(s.sold) FILTER (WHERE t.status <> 'CANCELLED'), 0) AS seats_sold
                       FROM trip t JOIN bus_type bt ON bt.id = t.bus_type_id
                       LEFT JOIN LATERAL (
-                           SELECT count(*) FILTER (WHERE k.status IN ('ISSUED', 'BOARDED', 'NO_SHOW')) AS sold
+                           SELECT count(DISTINCT k.seat_number) FILTER (WHERE k.status IN ('ISSUED', 'BOARDED', 'NO_SHOW')) AS sold
                              FROM ticket k WHERE k.trip_id = t.id) s ON true
                      WHERE t.departure_at >= :start AND t.departure_at < :end GROUP BY t.route_id)
                 SELECT r.name, coalesce(o.trips, 0) AS trips, coalesce(s.tickets, 0) AS tickets,

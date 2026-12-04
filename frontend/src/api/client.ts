@@ -1,5 +1,5 @@
 import type {
-  CompanyStaffMember, Overview, ActivityFeed, SalesReport, Refund, ShiftReview, Fare, RefundPolicy, SalesShift, SeatMap, Ticket, SaleInput, Timetable, TripSummary, NetworkStop, NetworkRoute, BusType, Bus, TicketOffice,
+  CompanyStaffMember, Conductor, Driver, PhotoStamp, DriverDetails, Overview, ActivityFeed, SalesReport, Refund, ShiftReview, Fare, RefundPolicy, SalesShift, SeatMap, Ticket, SaleInput, Timetable, TripSummary, NetworkStop, NetworkRoute, BusType, Bus, TicketOffice,
   DraftSnapshot, QuarantinedItem, SyncConflict, StaffUser, Application, ApplicationSummary, AssessmentOutcome, AuditPage, Company, CompanyDetails, Declaration, DecisionSummary, DuplicateFlag, Enquiry, EnquiryPage, EvidenceType, Me, NewEnquiry,
   Registration, RegistrationList, RegistrationStatus, RegistryResult, RegistrySource, RepresentativeInput, StaffMember,
   VerificationSummary, OnlineSalesSettings, PayoutAccount, PayoutMethod, PayoutReview, CommissionRate, TripOffer, PublicSeatMap, HoldPassenger, OnlineBooking, TicketSet, ManagedBooking, CommissionStatement, CommissionCompanyRow, Profile, MySettings,
@@ -451,6 +451,32 @@ export const api = {
   addExtraTrip: (token: string, body: { routeId: string; departure: string; busTypeId: string }) => post<TripSummary>('/api/v1/trips', token, body),
   assignBus: (token: string, id: string, version: number, busId: string) =>
     post<TripSummary>(`/api/v1/trips/${encodeURIComponent(id)}/bus`, token, { version, busId }),
+  assignDriver: (token: string, id: string, version: number, driverId: string) =>
+    post<TripSummary>(`/api/v1/trips/${encodeURIComponent(id)}/driver`, token, { version, driverId }),
+
+  assignConductor: (token: string, id: string, version: number, conductorId: string) =>
+    post<TripSummary>(`/api/v1/trips/${encodeURIComponent(id)}/conductor`, token, { version, conductorId }),
+  conductors: (token: string) => request<Conductor[]>('/api/v1/conductors', token),
+
+  // Crew photos (Release 4 step 3): drivers and conductors
+  crewPhotos: (token: string) => request<PhotoStamp[]>('/api/v1/crew/photos', token),
+  /** A photo's bytes, fetched with the user's token; the change time in the address keeps the browser's copy fresh. */
+  crewPhoto: async (token: string, personId: string, stamp: string) =>
+    (await send(`/api/v1/crew/${encodeURIComponent(personId)}/photo?v=${encodeURIComponent(stamp)}`, token, { headers: { Accept: 'image/*' } })).blob(),
+  setCrewPhoto: (token: string, personId: string, photo: Blob) => {
+    const form = new FormData()
+    form.append('file', photo, 'photo.jpg')
+    return request<PhotoStamp>(`/api/v1/crew/${encodeURIComponent(personId)}/photo`, token, { method: 'PUT', body: form })
+  },
+  removeCrewPhoto: async (token: string, personId: string) => {
+    await send(`/api/v1/crew/${encodeURIComponent(personId)}/photo`, token, { method: 'DELETE' })
+  },
+
+  // Drivers (Release 4 step 1)
+  drivers: (token: string) => request<Driver[]>('/api/v1/drivers', token),
+  addDriver: (token: string, body: DriverDetails & { employeeNumber: string }) => post<Driver>('/api/v1/drivers', token, body),
+  updateDriver: (token: string, id: string, body: DriverDetails & { version: number; active: boolean }) =>
+    request<Driver>(`/api/v1/drivers/${encodeURIComponent(id)}`, token, { method: 'PUT', body: JSON.stringify(body) }),
   cancelTrip: (token: string, id: string, version: number, reason: string) =>
     post<TripSummary>(`/api/v1/trips/${encodeURIComponent(id)}/cancellation`, token, { version, reason }),
 

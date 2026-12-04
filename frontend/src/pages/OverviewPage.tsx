@@ -2,6 +2,7 @@ import { Anchor, Button, Group, Stack, Text } from '@mantine/core'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { IconBus, IconChartBar, IconChevronRight, IconLayoutDashboard } from '@tabler/icons-react'
+import { LIVE } from '../lib/live'
 import { api } from '../api/client'
 import type { Overview } from '../api/types'
 import { ApiError, useMe } from '../components/common'
@@ -22,7 +23,7 @@ type Task = { show: boolean; to: string; tone: 'bad' | 'warn' | 'info'; title: s
 
 export function OverviewPage({ token, name }: { token: string; name: string | null }) {
   const { can } = useMe(token)
-  const overview = useQuery({ queryKey: ['overview'], queryFn: () => api.overview(token), refetchInterval: 60_000 })
+  const overview = useQuery({ queryKey: ['overview'], queryFn: () => api.overview(token), ...LIVE })
   const o = overview.data
   const firstName = name?.split(' ')[0]
   const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Lusaka', hour: 'numeric', hour12: false }).format(new Date()))
@@ -38,7 +39,7 @@ export function OverviewPage({ token, name }: { token: string; name: string | nu
     { show: can('ticket.sell') && o.refundsToPay > 0, to: '/counter', tone: 'warn', title: `${plural(o.refundsToPay, 'approved refund')} to pay`, detail: 'Pay at the counter' },
     { show: can('ticket.cancel') && o.passengersToResolve > 0, to: '/counter', tone: 'warn', title: `${plural(o.passengersToResolve, 'passenger')} of cancelled trips`, detail: 'Move them to another trip or refund them' },
     { show: can('shift.confirm') && o.shiftsOverdue > 0, to: '/supervisor', tone: 'warn', title: `${plural(o.shiftsOverdue, 'shift')} open over 12 hours`, detail: 'A counter may have been left open' },
-    { show: can('trip.manage') && o.driversPapersExpiring > 0, to: '/trips', tone: 'info', title: `${plural(o.driversPapersExpiring, "driver's papers", "drivers' papers")} running out`, detail: 'Licence or PSV permit expires within 30 days' },
+    { show: can('trip.manage') && o.driversPapersExpiring > 0, to: '/drivers', tone: 'info', title: `${plural(o.driversPapersExpiring, "driver's papers", "drivers' papers")} running out`, detail: 'Licence or PSV permit expires within 30 days' },
     { show: can('trip.manage') && o.departuresNotRecorded > 0, to: '/trips', tone: 'info', title: `${plural(o.departuresNotRecorded, 'departure')} not recorded by the conductor`, detail: 'In the last 24 hours, marked departed by TransitHub' },
   ] satisfies Task[]).filter((t) => t.show) : []
 
@@ -46,7 +47,7 @@ export function OverviewPage({ token, name }: { token: string; name: string | nu
     <Stack gap={20}>
       <PageHeader icon={IconLayoutDashboard} section={o ? `${o.companyName} · ${o.companyCode}` : 'Overview'}
         title={`${greeting}${firstName ? `, ${firstName}` : ''}`}
-        description="Today across your routes, counters and buses. Updates every minute."
+        description="Today across your routes, counters and buses. Updates every 15 seconds; changes compare with this time yesterday."
         actions={can('sales.view') && (
           <Button component={Link} to="/reports" color="navy" leftSection={<IconChartBar size={16} />}>Reports</Button>
         )} />
@@ -94,7 +95,7 @@ export function OverviewPage({ token, name }: { token: string; name: string | nu
 
 function KeyFigures({ o, money, attention }: { o: Overview | undefined; money: boolean; attention: number }) {
   const today = o?.lastSevenDays[6]
-  const yesterday = o?.lastSevenDays[5]
+  const yesterday = o?.yesterdaySoFar   // up to this time yesterday: like with like
   const load = o && o.seatsToday ? Math.round((o.seatsSoldToday / o.seatsToday) * 100) : 0
   const taken = o ? (o.cashToday ?? 0) + (o.mobileMoneyToday ?? 0) : 0
   return (
@@ -104,11 +105,11 @@ function KeyFigures({ o, money, attention }: { o: Overview | undefined; money: b
       <Kpi label="Seats sold" value={o ? `${load}%` : '–'}
         hint={o ? `${o.seatsSoldToday.toLocaleString('en-US')} of ${o.seatsToday.toLocaleString('en-US')} seats` : ' '} />
       <Kpi label="Tickets sold" value={o?.ticketsSoldToday ?? '–'}
-        delta={today && yesterday ? change(today.tickets, yesterday.tickets) : null}
+        delta={o && yesterday ? change(o.ticketsSoldToday, yesterday.tickets) : null}
         hint={today ? `Counter ${today.counterTickets} · Online ${today.onlineTickets}` : ' '} />
       {money ? (
         <Kpi label="Taken today" value={kwachaShort(taken)}
-          delta={today?.takings != null && yesterday?.takings != null ? change(taken, yesterday.takings) : null}
+          delta={yesterday?.takings != null ? change(taken, yesterday.takings) : null}
           hint={o ? `Cash ${kwacha(o.cashToday ?? 0)} · Mobile ${kwacha(o.mobileMoneyToday ?? 0)}` : ' '} />
       ) : (
         <Kpi label="Counters open" value={o?.shiftsOpen ?? '–'} hint="Ticket office shifts open now" />
@@ -207,7 +208,7 @@ function Departures({ o, className }: { o: Overview | undefined; className: stri
       ) : (
         <div className="ws-scroll">
           <table className="ws-table">
-            <thead><tr><th>Time</th><th>Route</th><th>Bus</th><th>Driver</th><th style={{ minWidth: 150 }}>Seats sold</th><th>Status</th></tr></thead>
+            <thead><tr><th>Time</th><th>Route</th><th>Bus</th><th>Crew</th><th style={{ minWidth: 150 }}>Seats taken</th><th>Status</th></tr></thead>
             <tbody>
               {o?.nextDepartures.map((d) => {
                 const status = departureStatus(d)
@@ -217,10 +218,13 @@ function Departures({ o, className }: { o: Overview | undefined; className: stri
                     <td><b>{timeOf(d.departureAt)}</b>{!sameDay && <Text span size="xs" c="dimmed" ml={6}>{dayOfDeparture(d.departureAt)}</Text>}</td>
                     <td>{d.routeName}</td>
                     <td>{d.busRegistration ?? <Text span size="sm" c="dimmed">—</Text>}</td>
-                    <td>{d.driverName ?? <Text span size="sm" fw={600} c="var(--warn)">Not assigned</Text>}</td>
+                    <td>
+                      {d.driverName ?? <Text span size="sm" fw={600} c="var(--warn)">No driver</Text>}
+                      <Text size="xs" c="dimmed">{d.conductorName ? `Conductor ${d.conductorName}` : 'No conductor'}</Text>
+                    </td>
                     <td>
                       <Group gap={10} wrap="nowrap">
-                        <Meter value={d.sold} max={d.seats} label={`${d.sold} of ${d.seats} seats sold`} />
+                        <Meter value={d.sold} max={d.seats} label={`${d.sold} of ${d.seats} seats taken`} />
                         <Text span size="xs" c="dimmed" miw={44}>{d.sold}/{d.seats}</Text>
                       </Group>
                     </td>
