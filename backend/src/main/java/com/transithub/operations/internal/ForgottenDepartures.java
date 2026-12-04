@@ -48,6 +48,7 @@ class ForgottenDepartures {
         Timestamp cutoff = Timestamp.from(clock.instant().minus(Duration.ofMinutes(afterMinutes)));
         List<UUID> companies = TenantContext.callAs(TenantScope.platform(), () -> jdbc.sql("""
                 SELECT DISTINCT company_id FROM trip WHERE status = 'SCHEDULED' AND departure_at <= :cutoff
+                   AND bus_id IS NOT NULL AND driver_id IS NOT NULL
                 """).param("cutoff", cutoff).query(UUID.class).list());
         for (UUID company : companies) {
             try {

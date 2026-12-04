@@ -56,6 +56,9 @@ class ForgottenDeparturesIntegrationTest {
                 """.formatted(net.route(), LocalDate.now(ZAMBIA))).andExpect(status().isCreated());
         String forgotten = trip(net, 1);
         String late = trip(net, 2);
+        String noCrew = trip(net, 3);
+        crew(net, forgotten);
+        crew(net, late);
         TestUsers.TestUser agent = new TestUsers(jdbc).inCompany(Role.TICKET_AGENT, net.company());
         call(agent, post("/api/v1/ticketing/shifts"), "{\"officeId\":\"%s\"}".formatted(net.intercity())).andExpect(status().isCreated());
         String ticket = JsonPath.read(call(agent, post("/api/v1/ticketing/sales"), """
@@ -67,6 +70,7 @@ class ForgottenDeparturesIntegrationTest {
         TenantContext.runAs(TenantScope.company(net.company()), () -> {
             jdbc.sql("UPDATE trip SET departure_at = now() - interval '3 hours' WHERE id = :t").param("t", UUID.fromString(forgotten)).update();
             jdbc.sql("UPDATE trip SET departure_at = now() - interval '1 hour' WHERE id = :t").param("t", UUID.fromString(late)).update();
+            jdbc.sql("UPDATE trip SET departure_at = now() - interval '3 hours' WHERE id = :t").param("t", UUID.fromString(noCrew)).update();
         });
         Integer marked = TenantContext.callAs(TenantScope.company(net.company()), () -> trips.departForgottenTrips(net.company(), 120));
         assertThat(marked).isEqualTo(1);
@@ -77,6 +81,8 @@ class ForgottenDeparturesIntegrationTest {
         assertThat(ticketStatus).isEqualTo("NO_SHOW");
         String stillScheduled = jdbc.sql("SELECT status FROM trip WHERE id = :t").param("t", UUID.fromString(late)).query(String.class).single();
         assertThat(stillScheduled).isEqualTo("SCHEDULED");   // within two hours the conductor can still board and depart
+        String withoutCrew = jdbc.sql("SELECT status FROM trip WHERE id = :t").param("t", UUID.fromString(noCrew)).query(String.class).single();
+        assertThat(withoutCrew).isEqualTo("SCHEDULED");      // no bus or driver: it can't have left (R4-2)
 
         // The manager sees which departures the conductor didn't record.
         String day = LocalDate.now(ZAMBIA).plusDays(1).toString();
@@ -85,6 +91,13 @@ class ForgottenDeparturesIntegrationTest {
         Long audited = jdbc.sql("SELECT count(*) FROM audit_event WHERE entity_id = :t AND action = 'trip.departed-automatically'")
                 .param("t", UUID.fromString(forgotten)).query(Long.class).single();
         assertThat(audited).isEqualTo(1);
+    }
+
+    /** A bus and a driver, so the trip may leave (R4-2). */
+    private void crew(TestNetwork net, String trip) throws Exception {
+        call(net.peter(), post("/api/v1/trips/" + trip + "/bus"), "{\"version\":0,\"busId\":\"%s\"}".formatted(net.bus()))
+                .andExpect(status().isOk());
+        net.driveWith(mockMvc, trip, 1);
     }
 
     private String trip(TestNetwork net, int daysAhead) throws Exception {

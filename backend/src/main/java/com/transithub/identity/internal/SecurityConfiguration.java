@@ -1,5 +1,7 @@
 package com.transithub.identity.internal;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -40,6 +42,8 @@ import jakarta.servlet.http.HttpServletRequest;
 @EnableConfigurationProperties(IdentityProviderProperties.class)
 class SecurityConfiguration {
 
+    private static final Logger log = LoggerFactory.getLogger(SecurityConfiguration.class);
+
     static final String PUBLIC_ENQUIRIES = "/api/v1/public/enquiries";
 
     @Bean
@@ -66,6 +70,12 @@ class SecurityConfiguration {
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .jwt(Customizer.withDefaults())
                         .authenticationEntryPoint((request, response, exception) -> {
+                            // Why a sign-in was refused (expired, wrong issuer or client, keys
+                            // unreachable), so "signed out for no reason" can be traced. Never the token.
+                            if (request.getHeader(HttpHeaders.AUTHORIZATION) != null) {
+                                log.warn("Refused a sign-in on {} {}: {}", request.getMethod(), request.getRequestURI(),
+                                        exception.getMessage());
+                            }
                             response.setHeader("WWW-Authenticate", "Bearer");
                             problems.write(response, HttpStatus.UNAUTHORIZED, "Authentication required",
                                     "Sign in and send a valid access token.", ProblemCodes.UNAUTHENTICATED);

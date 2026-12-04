@@ -3,11 +3,13 @@ package com.transithub.operations.internal;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.DayOfWeek;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.time.format.TextStyle;
 import java.util.EnumSet;
 import java.util.List;
@@ -38,6 +40,8 @@ import com.transithub.shared.id.UuidV7;
  *   <li>Ending a timetable cancels its future trips that have no tickets; trips with
  *       tickets stay for the manager to handle (AC-R2-TRP-03).</li>
  *   <li>A bus can be assigned to a trip; its layout must still have every sold seat (A5).</li>
+ *   <li>A trip leaves only with a bus and a driver (R4-2); neither can be on two trips at once
+ *       (R4-3), and a driver's licence and PSV permit must cover the trip (R4-4).</li>
  *   <li>Cancelling a trip tells ticketing, which notifies the passengers (R2-12).</li>
  * </ul>
  */
@@ -47,20 +51,28 @@ class TripService {
 
     static final int HORIZON_DAYS = 30;
     static final ZoneId ZAMBIA = ZoneId.of("Africa/Lusaka");
+    /** R4-3: time a bus and driver need between arriving and the next departure. */
+    static final int TURNAROUND_MINUTES = 60;
 
     record Timetable(UUID id, UUID routeId, String routeName, LocalTime departureTime, List<String> days,
                      UUID busTypeId, String busTypeName, LocalDate validFrom, @Nullable LocalDate validUntil,
                      boolean active, long version) {
     }
 
+    /**
+     * One trip. {@code notReady} says, in plain words, what still stops a scheduled trip from
+     * leaving (no bus, no driver, the driver's papers run out first); empty when it may leave.
+     */
     record TripSummary(UUID id, UUID routeId, String routeName, LocalDate serviceDate, Instant departureAt,
-                       String status, String busTypeName, int seatCount, @Nullable UUID busId,
-                       @Nullable String busRegistration, boolean extra, @Nullable String cancelReason, long version,
-                       int ticketsSold, boolean departureRecordedBySystem) {
+                       Instant arrivalAt, String status, String busTypeName, int seatCount, @Nullable UUID busId,
+                       @Nullable String busRegistration, @Nullable UUID driverId, @Nullable String driverName,
+                       boolean extra, @Nullable String cancelReason, long version, int ticketsSold,
+                       boolean departureRecordedBySystem, List<String> notReady) {
 
         TripSummary withTicketsSold(int sold) {
-            return new TripSummary(id, routeId, routeName, serviceDate, departureAt, status, busTypeName, seatCount, busId,
-                    busRegistration, extra, cancelReason, version, sold, departureRecordedBySystem);
+            return new TripSummary(id, routeId, routeName, serviceDate, departureAt, arrivalAt, status, busTypeName,
+                    seatCount, busId, busRegistration, driverId, driverName, extra, cancelReason, version, sold,
+                    departureRecordedBySystem, notReady);
         }
     }
 
@@ -195,21 +207,37 @@ class TripService {
         authorization.requireInCompany(Permission.NETWORK_VIEW);
         List<TripSummary> found = jdbc.sql("""
                 SELECT t.id, t.route_id, r.name AS route_name, t.service_date, t.departure_at, t.status,
-                       bt.name AS type_name, bt.seat_count, t.bus_id, b.registration_number, t.timetable_id,
-                       t.cancel_reason, t.version, t.departure_recorded_by_system
+                       bt.name AS type_name, bt.seat_count, t.bus_id, b.registration_number, b.active AS bus_active,
+                       t.driver_id, d.full_name AS driver_name, d.active AS driver_active, d.licence_expires_on,
+                       d.psv_expires_on, t.timetable_id, t.cancel_reason, t.version, t.departure_recorded_by_system,
+                       (SELECT max(rs.minutes_from_start) FROM route_stop rs WHERE rs.route_id = t.route_id) AS minutes
                   FROM trip t JOIN route r ON r.id = t.route_id JOIN bus_type bt ON bt.id = t.bus_type_id
                   LEFT JOIN bus b ON b.id = t.bus_id
+                  LEFT JOIN driver d ON d.id = t.driver_id
                  WHERE t.service_date BETWEEN :from AND :to
                    AND (CAST(:route AS UUID) IS NULL OR t.route_id = :route)
                  ORDER BY t.departure_at, lower(r.name)
                 """)
                 .param("from", from).param("to", to).param("route", routeId)
-                .query((rs, n) -> new TripSummary(rs.getObject("id", UUID.class), rs.getObject("route_id", UUID.class),
-                        rs.getString("route_name"), rs.getObject("service_date", LocalDate.class),
-                        rs.getTimestamp("departure_at").toInstant(), rs.getString("status"), rs.getString("type_name"),
-                        rs.getInt("seat_count"), rs.getObject("bus_id", UUID.class), rs.getString("registration_number"),
-                        rs.getObject("timetable_id") == null, rs.getString("cancel_reason"), rs.getLong("version"), 0,
-                        rs.getBoolean("departure_recorded_by_system")))
+                .query((rs, n) -> {
+                    Instant departureAt = rs.getTimestamp("departure_at").toInstant();
+                    Instant arrivalAt = departureAt.plus(Duration.ofMinutes(rs.getInt("minutes")));
+                    String status = rs.getString("status");
+                    UUID busId = rs.getObject("bus_id", UUID.class);
+                    UUID driverId = rs.getObject("driver_id", UUID.class);
+                    List<String> notReady = "SCHEDULED".equals(status)
+                            ? notReady(busId != null, busId == null || rs.getBoolean("bus_active"), driverId != null,
+                                    driverId == null || rs.getBoolean("driver_active"),
+                                    rs.getObject("licence_expires_on", LocalDate.class),
+                                    rs.getObject("psv_expires_on", LocalDate.class), arrivalAt)
+                            : List.of();
+                    return new TripSummary(rs.getObject("id", UUID.class), rs.getObject("route_id", UUID.class),
+                            rs.getString("route_name"), rs.getObject("service_date", LocalDate.class), departureAt,
+                            arrivalAt, status, rs.getString("type_name"), rs.getInt("seat_count"), busId,
+                            rs.getString("registration_number"), driverId, rs.getString("driver_name"),
+                            rs.getObject("timetable_id") == null, rs.getString("cancel_reason"), rs.getLong("version"), 0,
+                            rs.getBoolean("departure_recorded_by_system"), notReady);
+                })
                 .list();
         java.util.Map<UUID, Integer> sold = new java.util.HashMap<>();
         List<UUID> ids = found.stream().map(TripSummary::id).toList();
@@ -254,6 +282,11 @@ class TripService {
         if (!bus.active()) {
             throw new NetworkService.NetworkRuleException("This bus is off the road.");
         }
+        // R4-3: the bus row is held until commit, so a second manager putting it elsewhere waits and sees this trip.
+        jdbc.sql("SELECT id FROM bus WHERE id = :id FOR UPDATE").param("id", busId).query(UUID.class).single();
+        clash("bus_id", busId, trip).ifPresent(other -> {
+            throw new NetworkService.NetworkRuleException("Bus " + bus.registration() + " is on " + other + ".");
+        });
         int highest = tickets.stream().mapToInt(t -> t.highestSeatInUse(tripId)).max().orElse(0);
         if (highest > bus.seats()) {
             throw new NetworkService.NetworkRuleException("Seat " + highest + " is already sold, or being paid for online, on this trip, but "
@@ -267,6 +300,44 @@ class TripService {
                 .param("version", version).update();
         requireUpdated(updated);
         audit.record("trip.bus-assigned", "Trip", tripId, companyId, null, Map.of("bus", bus.registration()));
+        return trip(tripId);
+    }
+
+    /**
+     * R4-1..R4-4: who drives the trip. The driver must be on the company's list, have a driving
+     * licence and PSV permit valid on the day the trip arrives, and not be driving another trip
+     * then (with {@value #TURNAROUND_MINUTES} minutes to turn round between trips).
+     */
+    TripSummary assignDriver(UUID tripId, long version, UUID driverId) {
+        UUID companyId = authorization.requireInCompany(Permission.TRIP_MANAGE);
+        lockTrip(tripId);
+        TripSummary trip = trip(tripId);
+        requireScheduled(trip);
+        record DriverRow(String name, boolean active, LocalDate licence, LocalDate psv) {
+        }
+        // Held until commit (R4-3): a second manager putting this driver on another trip waits and sees this one.
+        DriverRow driver = jdbc.sql("""
+                SELECT full_name, active, licence_expires_on, psv_expires_on FROM driver WHERE id = :id FOR UPDATE
+                """).param("id", driverId)
+                .query((rs, n) -> new DriverRow(rs.getString("full_name"), rs.getBoolean("active"),
+                        rs.getObject("licence_expires_on", LocalDate.class), rs.getObject("psv_expires_on", LocalDate.class)))
+                .optional().orElseThrow(() -> new NetworkService.NetworkRuleException("Unknown driver."));
+        if (!driver.active()) {
+            throw new NetworkService.NetworkRuleException(driver.name() + " is no longer on your list of drivers.");
+        }
+        papersProblem(driver.licence(), driver.psv(), trip.arrivalAt()).ifPresent(problem -> {
+            throw new NetworkService.NetworkRuleException(driver.name() + "'s " + problem + ", before this trip arrives.");
+        });
+        clash("driver_id", driverId, trip).ifPresent(other -> {
+            throw new NetworkService.NetworkRuleException(driver.name() + " is driving " + other + ".");
+        });
+        int updated = jdbc.sql("""
+                UPDATE trip SET driver_id = :driver, updated_at = :now, version = version + 1
+                 WHERE id = :id AND version = :version
+                """)
+                .param("driver", driverId).param("now", now()).param("id", tripId).param("version", version).update();
+        requireUpdated(updated);
+        audit.record("trip.driver-assigned", "Trip", tripId, companyId, null, Map.of("driver", driver.name()));
         return trip(tripId);
     }
 
@@ -294,6 +365,11 @@ class TripService {
         lockTrip(tripId);
         TripSummary trip = trip(tripId);
         requireScheduled(trip);
+        if (!trip.notReady().isEmpty()) {   // R4-2
+            throw new NetworkService.NetworkRuleException("This trip can't leave yet: " + String.join("; ", trip.notReady())
+                    + ". " + (authorization.has(Permission.TRIP_MANAGE) ? "Put them right on Timetable and trips."
+                            : "Ask your operations manager to put it right."));
+        }
         jdbc.sql("""
                 UPDATE trip SET status = 'DEPARTED', departed_at = :now, updated_at = :now, version = version + 1
                  WHERE id = :id AND status = 'SCHEDULED'
@@ -307,11 +383,14 @@ class TripService {
      * R2-13: trips still Scheduled {@code afterMinutes} after their departure time are marked
      * Departed by TransitHub, as if the conductor had pressed Depart: passengers not boarded
      * become no-shows. The trip records that the conductor didn't record it. Runs in the
-     * company's scope, as the system (no signed-in user).
+     * company's scope, as the system (no signed-in user). A trip with no bus or driver can't
+     * have left (R4-2): it stays Scheduled, on the overview, for the manager to sort out.
      */
     int departForgottenTrips(UUID companyId, int afterMinutes) {
         List<UUID> due = jdbc.sql("""
-                SELECT id FROM trip WHERE status = 'SCHEDULED' AND departure_at <= :cutoff ORDER BY departure_at
+                SELECT id FROM trip WHERE status = 'SCHEDULED' AND departure_at <= :cutoff
+                   AND bus_id IS NOT NULL AND driver_id IS NOT NULL
+                 ORDER BY departure_at
                 """).param("cutoff", java.sql.Timestamp.from(clock.instant().minus(java.time.Duration.ofMinutes(afterMinutes))))
                 .query(UUID.class).list();
         int departed = 0;
@@ -333,6 +412,76 @@ class TripService {
     }
 
     // --- helpers ---------------------------------------------------------------
+
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH);
+    private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
+    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH);
+
+    /** What still stops a scheduled trip from leaving, in plain words (R4-2, R4-4). */
+    static List<String> notReady(boolean hasBus, boolean busOnRoad, boolean hasDriver, boolean driverOnList,
+                                 @Nullable LocalDate licence, @Nullable LocalDate psv, Instant arrivalAt) {
+        List<String> problems = new java.util.ArrayList<>();
+        if (!hasBus && !hasDriver) {
+            problems.add("needs a bus and a driver");
+        } else if (!hasBus) {
+            problems.add("needs a bus");
+        } else if (!hasDriver) {
+            problems.add("needs a driver");
+        }
+        if (hasBus && !busOnRoad) {
+            problems.add("the bus is off the road");
+        }
+        if (hasDriver && !driverOnList) {
+            problems.add("the driver is no longer on your list");
+        }
+        if (hasDriver && licence != null && psv != null) {
+            papersProblem(licence, psv, arrivalAt).ifPresent(p -> problems.add("the driver's " + p));
+        }
+        return List.copyOf(problems);
+    }
+
+    /** R4-4: a driving licence and PSV permit must still be valid on the day the trip arrives. */
+    static java.util.Optional<String> papersProblem(LocalDate licence, LocalDate psv, Instant arrivalAt) {
+        LocalDate arrives = arrivalAt.atZone(ZAMBIA).toLocalDate();
+        if (licence.isBefore(arrives)) {
+            return java.util.Optional.of("driving licence expires on " + DATE.format(licence));
+        }
+        if (psv.isBefore(arrives)) {
+            return java.util.Optional.of("PSV permit expires on " + DATE.format(psv));
+        }
+        return java.util.Optional.empty();
+    }
+
+    /**
+     * R4-3: another trip, not cancelled, that has this bus or driver while this trip is on the
+     * road, counting {@value #TURNAROUND_MINUTES} minutes after each arrival to turn round. Said
+     * in plain words, for example "the 06:00 Lusaka-Livingstone on Fri 4 Dec, until about 13:00".
+     */
+    private java.util.Optional<String> clash(String column, UUID who, TripSummary trip) {
+        record Other(String route, Instant departs, Instant arrives) {
+        }
+        return jdbc.sql("""
+                SELECT r.name, o.departure_at,
+                       o.departure_at + make_interval(mins => (SELECT max(rs.minutes_from_start) FROM route_stop rs
+                                                                WHERE rs.route_id = o.route_id)) AS arrives
+                  FROM trip o JOIN route r ON r.id = o.route_id
+                 WHERE o.%s = :who AND o.id <> :trip AND o.status <> 'CANCELLED'
+                   AND o.departure_at < :until
+                   AND o.departure_at + make_interval(mins => (SELECT max(rs.minutes_from_start) FROM route_stop rs
+                                                                WHERE rs.route_id = o.route_id) + :turnaround) > :from
+                 ORDER BY o.departure_at LIMIT 1
+                """.formatted(column))
+                .param("who", who).param("trip", trip.id())
+                .param("from", Timestamp.from(trip.departureAt()))
+                .param("until", Timestamp.from(trip.arrivalAt().plus(Duration.ofMinutes(TURNAROUND_MINUTES))))
+                .param("turnaround", TURNAROUND_MINUTES)
+                .query((rs, n) -> new Other(rs.getString("name"), rs.getTimestamp("departure_at").toInstant(),
+                        rs.getTimestamp("arrives").toInstant()))
+                .optional()
+                .map(o -> "the " + TIME.format(o.departs().atZone(ZAMBIA)) + " " + o.route() + " on "
+                        + DAY.format(o.departs().atZone(ZAMBIA)) + ", until about " + TIME.format(o.arrives().atZone(ZAMBIA))
+                        + " (plus " + TURNAROUND_MINUTES + " minutes to turn round)");
+    }
 
     /**
      * Locks the trip for a change to it (bus, cancellation, departure). Sales and moves hold

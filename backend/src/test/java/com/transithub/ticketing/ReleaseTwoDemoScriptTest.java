@@ -69,11 +69,12 @@ class ReleaseTwoDemoScriptTest {
                 {"version":-1,"bands":[{"hoursBefore":2,"percent":50},{"hoursBefore":24,"percent":100}]}
                 """).andExpect(status().isOk()).andExpect(jsonPath("$.bands[0].hoursBefore").value(24));
 
-        // Step 4: two trips, the day after tomorrow at 06:00 and 14:00; ABC on the 06:00.
+        // Step 4: two trips, the day after tomorrow at 06:00 and 14:00; ABC and its driver on the 06:00 (it can't leave without both, R4-2).
         String early = trip(net, today.plusDays(2) + "T06:00");
         String late = trip(net, today.plusDays(2) + "T14:00");
         call(net.peter(), post("/api/v1/trips/" + early + "/bus"), "{\"version\":0,\"busId\":\"%s\"}".formatted(net.bus()))
                 .andExpect(status().isOk());
+        net.driveWith(mockMvc, early, 1);
 
         // Step 5: Joseph opens his shift; Mary buys seat 3 by MTN MoMo.
         call(joseph, post(T + "/shifts"), "{\"officeId\":\"%s\"}".formatted(net.intercity())).andExpect(status().isCreated());

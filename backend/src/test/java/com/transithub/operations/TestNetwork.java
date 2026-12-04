@@ -17,10 +17,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * The Release 2 demo network for tests: a new company with an Operations Manager (Peter),
  * the stops Lusaka Intercity → Mazabuka → Choma → Livingstone, that route, a 2+2 coach type
- * with 60 seats (15 rows), the bus ABC nnnn, and the Intercity ticket office.
+ * with 60 seats (15 rows), the bus ABC nnnn, the Intercity ticket office, and a driver with papers
+ * valid for years (a trip leaves only with a bus and a driver, R4-2).
  */
 public record TestNetwork(UUID company, TestUsers.TestUser peter, UUID lusaka, UUID mazabuka, UUID choma,
-                          UUID livingstone, UUID route, UUID coach, UUID bus, UUID intercity) {
+                          UUID livingstone, UUID route, UUID coach, UUID bus, UUID intercity, UUID driver) {
 
     public static TestNetwork create(MockMvc mockMvc, JdbcClient jdbc) throws Exception {
         UUID company = TestCompanies.create(jdbc);
@@ -41,7 +42,18 @@ public record TestNetwork(UUID company, TestUsers.TestUser peter, UUID lusaka, U
                         UUID.randomUUID().toString().substring(0, 4), coach));
         UUID intercity = id(mockMvc, peter, "/api/v1/network/offices",
                 "{\"name\":\"Intercity\",\"stopId\":\"%s\"}".formatted(lusaka));
-        return new TestNetwork(company, peter, lusaka, mazabuka, choma, livingstone, route, coach, bus, intercity);
+        UUID driver = id(mockMvc, peter, "/api/v1/drivers", """
+                {"employeeNumber":"D-%s","fullName":"Daniel Phiri","phone":"0977 123456","licenceNumber":"L%s",
+                 "licenceClass":"C1","licenceExpiresOn":"2099-12-31","psvExpiresOn":"2099-12-31"}
+                """.formatted(UUID.randomUUID().toString().substring(0, 6), UUID.randomUUID().toString().substring(0, 8)));
+        return new TestNetwork(company, peter, lusaka, mazabuka, choma, livingstone, route, coach, bus, intercity, driver);
+    }
+
+    /** Puts the network's driver on a trip, so it may leave (R4-2). */
+    public void driveWith(MockMvc mockMvc, Object tripId, long version) throws Exception {
+        mockMvc.perform(post("/api/v1/trips/" + tripId + "/driver").with(peter.token()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"version\":%d,\"driverId\":\"%s\"}".formatted(version, driver)))
+                .andExpect(status().isOk());
     }
 
     /** A bus type with only {@code rows} rows of 2+2. */
