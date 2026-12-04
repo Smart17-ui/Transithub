@@ -242,6 +242,9 @@ class PaymentSafetyIntegrationTest {
         ageBy(f, payment, "31 minutes");
         background.backgroundCheck(company, payment);
         assertThat(paymentStatus(payment)).isEqualTo("TIMED_OUT");
+        assertThat(background.isDue(payment)).isFalse();     // just checked: asked again in a minute
+        clearLastChecked(f, payment);
+        assertThat(background.isDue(payment)).isTrue();
 
         // Still watched within the two days...
         ageBy(f, payment, "1 day");
@@ -253,6 +256,7 @@ class PaymentSafetyIntegrationTest {
         background.backgroundCheck(company, payment);
         assertThat(paymentStatus(payment)).isEqualTo("UNRESOLVED");
         assertThat(audited("payment.unresolved", silent)).isOne();
+        assertThat(background.isDue(payment)).isFalse();     // no longer asked about
         provider.confirm(payment, FARE);
         background.backgroundCheck(company, payment);
         check(silent);
@@ -456,6 +460,11 @@ class PaymentSafetyIntegrationTest {
         TenantContext.runAs(TenantScope.company(f.net().company()), () -> jdbc.sql(
                 "UPDATE payment SET requested_at = requested_at - cast(:i AS interval) WHERE id = :id")
                 .param("i", interval).param("id", payment).update());
+    }
+
+    private void clearLastChecked(Fixture f, UUID payment) {
+        TenantContext.runAs(TenantScope.company(f.net().company()), () -> jdbc.sql(
+                "UPDATE payment SET last_checked_at = NULL WHERE id = :id").param("id", payment).update());
     }
 
     private long audited(String action, Held h) {

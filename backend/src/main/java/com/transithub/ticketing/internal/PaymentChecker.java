@@ -35,7 +35,7 @@ class PaymentChecker {
 
     static final int BATCH = 200;
 
-    private record Watched(UUID companyId, UUID paymentId) {
+    record Watched(UUID companyId, UUID paymentId) {
     }
 
     private final JdbcClient jdbc;
@@ -73,16 +73,17 @@ class PaymentChecker {
      * Payments to ask about now, least recently checked first. Those past the watch period are
      * included, so each gets one last check before it is closed or handed to staff.
      */
-    private static List<Watched> due(JdbcClient jdbc, Clock clock) {
-        Timestamp now = Timestamp.from(clock.instant());
+    static List<Watched> due(JdbcClient jdbc, Clock clock) {
+        // Computed here: in "? - interval" PostgreSQL can't tell what type the parameter is.
+        Timestamp checkedBefore = Timestamp.from(clock.instant().minusSeconds(60));
         return TenantContext.callAs(TenantScope.platform(), () -> jdbc.sql("""
                 SELECT company_id, id FROM payment
                  WHERE status = 'REQUESTED'
                     OR (status = 'TIMED_OUT'
-                        AND (last_checked_at IS NULL OR last_checked_at < :now - interval '1 minute'))
+                        AND (last_checked_at IS NULL OR last_checked_at < :checkedBefore))
                  ORDER BY last_checked_at NULLS FIRST, requested_at
                  LIMIT :batch
-                """).param("now", now).param("batch", BATCH)
+                """).param("checkedBefore", checkedBefore).param("batch", BATCH)
                 .query((rs, n) -> new Watched(rs.getObject("company_id", UUID.class), rs.getObject("id", UUID.class)))
                 .list());
     }
